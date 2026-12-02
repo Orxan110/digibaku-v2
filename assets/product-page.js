@@ -305,6 +305,14 @@
 
   function init() {
     var drawn = false;
+    // Nömrə dərhal, məhsulun yüklənməsini gözləmədən paralel gətirilir
+    DBApi.get("/api/shop?action=me").then(function (pr) {
+      var ph = pr && pr.ok && pr.data && pr.data.phone;
+      if (!ph || state.phone) return;
+      state.phone = ph;
+      var pin = document.getElementById("fPhone");
+      if (pin && !pin.value) pin.value = ph;
+    }).catch(function () {});
     DBApi.swr("/api/products", function (data, fromCache) {
       try {
         if (!data) { showErr("API cavabı alınmadı"); return; }
@@ -330,14 +338,6 @@
               var nm = r && r.session && r.session.user && r.session.user.name;
               var inp = document.getElementById("fName");
               if (nm && inp && !inp.value) { inp.value = nm; state.name = nm; }
-              // Qeydiyyatlı müştərinin WhatsApp nömrəsi də avtomatik düşür
-              if (r && r.session) {
-                DBApi.get("/api/shop?action=me").then(function (pr) {
-                  var ph = pr.ok && pr.data && pr.data.phone;
-                  var pin = document.getElementById("fPhone");
-                  if (ph && !state.phone) { state.phone = ph; if (pin && !pin.value) pin.value = ph; }
-                }).catch(function () {});
-              }
             }).catch(function () {});
           }
         }
