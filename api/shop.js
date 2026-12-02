@@ -43,6 +43,27 @@ function expireAuthCookies(req) {
 // Yalnız saytın istifadə etdiyi (və təhlükəsiz) auth ünvanlarına icazə verilir
 const AUTH_ALLOW = /^(sign-up\/email|sign-in\/email|sign-out|get-session|token|forget-password|request-password-reset|reset-password|verify-email|send-verification-email|ok|update-user|change-email|change-password)$/;
 
+// Bloklanmış (ban) hesab yoxlanışı: bloklanıbsa true
+async function isBlockedUser(userId) {
+  if (!userId) return false;
+  try {
+    const r = await pool.query("select blocked from customer_profiles where user_id = $1", [String(userId)]);
+    return !!(r.rows[0] && r.rows[0].blocked === true);
+  } catch (e) {
+    return false; // cədvəl hələ yoxdursa ban yoxdur
+  }
+}
+
+function jwtSub(token) {
+  try {
+    const p = JSON.parse(Buffer.from(String(token).split(".")[1] || "", "base64url").toString());
+    return p && p.sub ? String(p.sub) : null;
+  } catch (e) { return null; }
+}
+
+const PHONE_RE = /^\+?\d{9,15}$/;
+function cleanPhone(v) { return String(v || "").replace(/[\s\-()]/g, ""); }
+
 async function authProxy(req, res) {
   res.setHeader("Cache-Control", "no-store");
   let rawPath = String((req.query && req.query.p) || "");
@@ -93,6 +114,18 @@ async function authProxy(req, res) {
     if (payload.length > 10000) return res.status(413).json({ message: "Too large" });
   }
 
+  // Qeydiyyat: WhatsApp nömrəsi məcburidir; Neon-a göndərilmir, qeydiyyatdan sonra profilə yazılır
+  let signupPhone = "", signupEmail = "";
+  if (path === "sign-up/email" && req.method === "POST") {
+    let o = {};
+    try { o = JSON.parse(payload); } catch (e) { o = {}; }
+    signupPhone = cleanPhone(o.phone);
+    if (!PHONE_RE.test(signupPhone)) return res.status(400).json({ message: "Düzgün WhatsApp nömrəsi daxil edin." });
+    signupEmail = String(o.email || "").trim();
+    delete o.phone;
+    payload = JSON.stringify(o);
+  }
+
   let up, text;
   try {
     up = await fetch(url, { method: req.method, headers: h, body: payload, redirect: "manual", signal: AbortSignal.timeout(15000) });
@@ -108,6 +141,42 @@ async function authProxy(req, res) {
     console.error("auth proxy:", e);
     return res.status(502).json({ message: "Auth serveri ilə əlaqə yoxdur." });
   }
+  // BAN: bloklanmış hesab üçün sessiya "yoxdur" kimi qaytarılır və brauzerdəki cookie-lər silinir
+  if (up.status >= 200 && up.status < 300 && (path === "get-session" || path === "token" || path === "sign-in/email")) {
+    let uid = null;
+    try {
+      const j = JSON.parse(text);
+      if (path === "token") uid = j && j.token ? jwtSub(j.token) : null;
+      else uid = j && j.user && j.user.id ? String(j.user.id) : null;
+    } catch (e) { uid = null; }
+    if (uid && (await isBlockedUser(uid))) {
+      res.setHeader("Set-Cookie", expireAuthCookies(req).concat([hintClear()]));
+      res.setHeader("Content-Type", "application/json");
+      if (path === "get-session") return res.status(200).send("null");
+      return res.status(403).json({ message: "Hesabınız bloklanıb. Dəstək ilə əlaqə saxlayın." });
+    }
+  }
+
+  // Yeni qeydiyyat: WhatsApp nömrəsi müştəri profilinə yazılır
+  if (signupPhone && up.status >= 200 && up.status < 300) {
+    try {
+      let uid = null;
+      try { const j = JSON.parse(text); uid = j && j.user && j.user.id ? String(j.user.id) : null; } catch (e) {}
+      if (!uid && signupEmail) {
+        const f = await pool.query('select id::text as id from neon_auth."user" where lower(email) = lower($1) limit 1', [signupEmail]);
+        uid = f.rows[0] ? f.rows[0].id : null;
+      }
+      if (uid) {
+        await ensureCustomerTables(pool);
+        await pool.query(
+          `insert into customer_profiles (user_id, phone) values ($1, $2)
+           on conflict (user_id) do update set phone = excluded.phone, updated_at = now()`, [uid, signupPhone]);
+      }
+    } catch (e) {
+      console.error("signup phone:", e);
+    }
+  }
+
   const sc = up.headers.getSetCookie ? up.headers.getSetCookie() : [];
   let cookies = sc.map(fixCookie);
   if (path === "sign-out") {
@@ -376,6 +445,42 @@ async function balanceGet(req, res) {
   }
 }
 
+// Müştərinin öz telefonu (WhatsApp): oxu və dəyiş
+async function meGet(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  const user = await getUser(req);
+  if (!user) return res.status(401).json({ ok: false, error: "Daxil olun." });
+  try {
+    await ensureCustomerTables(pool);
+    const r = await pool.query("select phone from customer_profiles where user_id = $1", [String(user.id)]);
+    return res.status(200).json({ ok: true, name: user.name || "", email: user.email || "", phone: (r.rows[0] && r.rows[0].phone) || "" });
+  } catch (e) {
+    console.error("me:", e);
+    return res.status(500).json({ ok: false });
+  }
+}
+
+async function phoneSet(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
+  if (!sameOrigin(req)) return res.status(403).json({ ok: false, error: "Forbidden" });
+  const user = await getUser(req);
+  if (!user) return res.status(401).json({ ok: false, error: "Daxil olun." });
+  if (!(await rateLimit("phone:" + user.id, 20, 3600))) return res.status(429).json({ ok: false, error: "Çox tez-tez dəyişirsiniz. Bir az gözləyin." });
+  const phone = cleanPhone(body(req).phone);
+  if (!PHONE_RE.test(phone)) return res.status(400).json({ ok: false, error: "Düzgün WhatsApp nömrəsi daxil edin (məs: +994501234567)." });
+  try {
+    await ensureCustomerTables(pool);
+    await pool.query(
+      `insert into customer_profiles (user_id, phone) values ($1, $2)
+       on conflict (user_id) do update set phone = excluded.phone, updated_at = now()`, [String(user.id), phone]);
+    return res.status(200).json({ ok: true, phone: phone });
+  } catch (e) {
+    console.error("phone:", e);
+    return res.status(500).json({ ok: false, error: "Yadda saxlanmadı." });
+  }
+}
+
 module.exports = async function handler(req, res) {
   const action = (req.query && req.query.action) || "";
   if (action === "auth") return authProxy(req, res);
@@ -383,6 +488,8 @@ module.exports = async function handler(req, res) {
   if (action === "review") return review(req, res);
   if (action === "wish") return wishlist(req, res);
   if (action === "visit") return visit(req, res);
+  if (action === "me" && req.method === "GET") return meGet(req, res);
+  if (action === "phone") return phoneSet(req, res);
   if (action === "bans" && req.method === "GET") return bansList(req, res);
   if (action === "balance" && req.method === "GET") return balanceGet(req, res);
   if (action === "cashback_info" && req.method === "GET") return cashbackInfoGet(req, res);
