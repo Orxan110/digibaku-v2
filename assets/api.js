@@ -1,7 +1,7 @@
 window.DBApi = {
   // Giriş tələb edən endpointlər: sifarişlər və rəy göndərmə
   isPrivate(url) {
-    return url.indexOf("/api/orders") === 0 || /^\/api\/shop\?(?:.*&)?action=review(?:&|$)/.test(url);
+    return url.indexOf("/api/orders") === 0 || /^\/api\/shop\?(?:.*&)?action=(?:review|me|phone)(?:&|$)/.test(url);
   },
   async authHeaders(url) {
     var h = {};

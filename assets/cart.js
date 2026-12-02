@@ -201,6 +201,14 @@
       var nm = r && r.session && r.session.user && r.session.user.name;
       var inp = document.getElementById("cName");
       if (nm && !state.name) { state.name = nm; if (inp && !inp.value) inp.value = nm; }
+      // Qeydiyyatlı müştərinin WhatsApp nömrəsi də avtomatik düşür (qeydiyyatsızlar özü yazır)
+      if (r && r.session) {
+        DBApi.get("/api/shop?action=me").then(function (pr) {
+          var ph = pr.ok && pr.data && pr.data.phone;
+          var pin = document.getElementById("cPhone");
+          if (ph && !state.phone) { state.phone = ph; if (pin && !pin.value) pin.value = ph; }
+        });
+      }
     }).catch(function () {});
   }
 })();

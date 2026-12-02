@@ -4,7 +4,7 @@
 
   var MESSAGES = {
     az: { invalidEmail: "E-poçt düzgün deyil.", shortPassword: "Şifrə ən azı 8 simvol olmalıdır.",
-      nameRequired: "Ad daxil edin.", networkError: "Serverlə əlaqə yoxdur. Yenidən cəhd edin.",
+      nameRequired: "Ad və soyad daxil edin.", phoneRequired: "Düzgün WhatsApp nömrəsi daxil edin (məs: +994501234567).", phoneUpdated: "WhatsApp nömrəsi yeniləndi.", networkError: "Serverlə əlaqə yoxdur. Yenidən cəhd edin.",
       registered: "Qeydiyyat uğurla tamamlandı.", loggedIn: "Daxil oldunuz.", loggedOut: "Çıxış edildi.",
       resetSent: "Şifrə bərpa linki e-poçtunuza göndərildi.", passwordReset: "Şifrə yeniləndi. İndi daxil ola bilərsiniz.",
       genericError: "Xəta baş verdi. Yenidən cəhd edin.",
@@ -12,7 +12,7 @@
       passwordChanged: "Şifrə dəyişdirildi.", currentRequired: "Cari şifrəni daxil edin.", passwordMismatch: "Yeni şifrə və təkrarı eyni deyil.",
       samePassword: "Yeni şifrə cari şifrədən fərqli olmalıdır.", sameEmail: "Bu, artıq cari e-poçtunuzdur." },
     ru: { invalidEmail: "Некорректный e-mail.", shortPassword: "Пароль должен содержать минимум 8 символов.",
-      nameRequired: "Введите имя.", networkError: "Нет связи с сервером. Попробуйте снова.",
+      nameRequired: "Введите имя и фамилию.", phoneRequired: "Введите правильный номер WhatsApp (напр: +994501234567).", phoneUpdated: "Номер WhatsApp обновлён.", networkError: "Нет связи с сервером. Попробуйте снова.",
       registered: "Регистрация завершена.", loggedIn: "Вы вошли в аккаунт.", loggedOut: "Вы вышли.",
       resetSent: "Ссылка для сброса пароля отправлена на ваш e-mail.", passwordReset: "Пароль обновлён. Теперь можно войти.",
       genericError: "Произошла ошибка. Попробуйте снова.",
@@ -20,7 +20,7 @@
       passwordChanged: "Пароль изменён.", currentRequired: "Введите текущий пароль.", passwordMismatch: "Новый пароль и повтор не совпадают.",
       samePassword: "Новый пароль должен отличаться от текущего.", sameEmail: "Это уже ваш текущий e-mail." },
     en: { invalidEmail: "Invalid email address.", shortPassword: "Password must be at least 8 characters.",
-      nameRequired: "Please enter your name.", networkError: "Cannot reach the server. Please try again.",
+      nameRequired: "Please enter your full name.", phoneRequired: "Enter a valid WhatsApp number (e.g. +994501234567).", phoneUpdated: "WhatsApp number updated.", networkError: "Cannot reach the server. Please try again.",
       registered: "Registration completed.", loggedIn: "Signed in.", loggedOut: "Signed out.",
       resetSent: "A password reset link has been sent to your email.", passwordReset: "Password updated. You can sign in now.",
       genericError: "Something went wrong. Please try again.",
@@ -37,6 +37,8 @@
 
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   function validateEmail(email) { return EMAIL_RE.test(String(email || "").trim()); }
+  function cleanPhone(p) { return String(p || "").replace(/[\s\-()]/g, ""); }
+  function validatePhone(p) { return /^\+?\d{9,15}$/.test(cleanPhone(p)); }
   function validatePassword(password) { return typeof password === "string" && password.length >= 8; }
 
   async function call(path, body, method) {
@@ -71,8 +73,9 @@
       var name = opts.name, email = opts.email, password = opts.password;
       if (!name || !name.trim()) return { ok: false, error: msg("nameRequired") };
       if (!validateEmail(email)) return { ok: false, error: msg("invalidEmail") };
+      if (!validatePhone(opts.phone)) return { ok: false, error: msg("phoneRequired") };
       if (!validatePassword(password)) return { ok: false, error: msg("shortPassword") };
-      var r = await call("/sign-up/email", { name: name.trim(), email: email.trim(), password: password });
+      var r = await call("/sign-up/email", { name: name.trim(), email: email.trim(), password: password, phone: cleanPhone(opts.phone) });
       if (!r.ok) return r;
       try { localStorage.setItem("digibaku_authhint", "1"); localStorage.removeItem("digibaku_bal"); localStorage.removeItem("digibaku_balx"); } catch (e) {}
       return { ok: true, message: msg("registered"), data: r.data };
@@ -155,6 +158,8 @@
     },
     msg: msg,
     validateEmail: validateEmail,
+    validatePhone: validatePhone,
+    cleanPhone: cleanPhone,
     validatePassword: validatePassword
   };
 

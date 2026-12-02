@@ -10,6 +10,7 @@
     document.getElementById("tabLogin").className="btn"+(m==="login"?" gold":"");
     document.getElementById("tabRegister").className="btn"+(m==="register"?" gold":"");
     document.getElementById("nameField").style.display=m==="register"?"flex":"none";
+    document.getElementById("phoneField").style.display=m==="register"?"flex":"none";
     btn.textContent=m==="register"?"Qeydiyyatdan keçin":"Daxil ol";
     document.getElementById("password").autocomplete=m==="register"?"new-password":"current-password";
     err.textContent=""; ok.textContent="";
@@ -27,7 +28,7 @@
     btn.disabled=true;
     var r;
     if(mode==="register"){
-      r=await DigiAuth.register({name:document.getElementById("name").value,email:email,password:password});
+      r=await DigiAuth.register({name:document.getElementById("name").value,phone:document.getElementById("phone").value,email:email,password:password});
     } else {
       r=await DigiAuth.login({email:email,password:password});
     }

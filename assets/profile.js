@@ -3,15 +3,15 @@
   var box = document.getElementById("profileBox");
   var lang = (window.DB && DB.lang) || "az";
   var TX = {
-    az: { login: "Profilə baxmaq üçün", loginLink: "daxil olun", name: "Ad", email: "E-poçt", save: "Yadda saxla",
-      nameH: "Ad", emailH: "E-poçt ünvanı", passH: "Şifrəni dəyiş", newEmail: "Yeni e-poçt", cur: "Cari şifrə", nw: "Yeni şifrə (ən azı 8 simvol)",
-      rep: "Yeni şifrə (təkrar)", bal: "Balans", more: "Balans haqqında", more2: "Keşbek haqqında", change: "Şifrəni dəyiş", orders: "Sifarişlərim", logout: "Çıxış", saving: "Yadda saxlanır..." },
-    ru: { login: "Чтобы посмотреть профиль,", loginLink: "войдите", name: "Имя", email: "E-mail", save: "Сохранить",
-      nameH: "Имя", emailH: "Адрес e-mail", passH: "Сменить пароль", newEmail: "Новый e-mail", cur: "Текущий пароль", nw: "Новый пароль (минимум 8 символов)",
-      rep: "Новый пароль (повтор)", bal: "Баланс", more: "О балансе", more2: "О кешбэке", change: "Сменить пароль", orders: "Мои заказы", logout: "Выйти", saving: "Сохранение..." },
-    en: { login: "To view your profile,", loginLink: "sign in", name: "Name", email: "Email", save: "Save",
-      nameH: "Name", emailH: "Email address", passH: "Change password", newEmail: "New email", cur: "Current password", nw: "New password (at least 8 characters)",
-      rep: "New password (repeat)", bal: "Balance", more: "About balance", more2: "About cashback", change: "Change password", orders: "My orders", logout: "Sign out", saving: "Saving..." }
+    az: { login: "Profilə baxmaq üçün", loginLink: "daxil olun", name: "Ad və soyad", email: "E-poçt", save: "Yadda saxla",
+      nameH: "Ad və soyad", emailH: "E-poçt ünvanı", passH: "Şifrəni dəyiş", newEmail: "Yeni e-poçt", cur: "Cari şifrə", nw: "Yeni şifrə (ən azı 8 simvol)",
+      rep: "Yeni şifrə (təkrar)", bal: "Balans", more: "Balans haqqında", more2: "Keşbek haqqında", change: "Şifrəni dəyiş", orders: "Sifarişlərim", logout: "Çıxış", saving: "Yadda saxlanır...", phone: "WhatsApp nömrəsi", phoneH: "WhatsApp nömrəsi", phonePh: "+994 50 000 00 00" },
+    ru: { login: "Чтобы посмотреть профиль,", loginLink: "войдите", name: "Имя и фамилия", email: "E-mail", save: "Сохранить",
+      nameH: "Имя и фамилия", emailH: "Адрес e-mail", passH: "Сменить пароль", newEmail: "Новый e-mail", cur: "Текущий пароль", nw: "Новый пароль (минимум 8 символов)",
+      rep: "Новый пароль (повтор)", bal: "Баланс", more: "О балансе", more2: "О кешбэке", change: "Сменить пароль", orders: "Мои заказы", logout: "Выйти", saving: "Сохранение...", phone: "Номер WhatsApp", phoneH: "Номер WhatsApp", phonePh: "+994 50 000 00 00" },
+    en: { login: "To view your profile,", loginLink: "sign in", name: "Full name", email: "Email", save: "Save",
+      nameH: "Full name", emailH: "Email address", passH: "Change password", newEmail: "New email", cur: "Current password", nw: "New password (at least 8 characters)",
+      rep: "New password (repeat)", bal: "Balance", more: "About balance", more2: "About cashback", change: "Change password", orders: "My orders", logout: "Sign out", saving: "Saving...", phone: "WhatsApp number", phoneH: "WhatsApp number", phonePh: "+994 50 000 00 00" }
   };
   var t = TX[lang] || TX.az;
 
@@ -32,10 +32,14 @@
     box.innerHTML =
       '<p><b>' + esc(t.name) + ':</b> <span id="curName">' + esc(cur.name || "-") + '</span></p>' +
       '<p><b>' + esc(t.email) + ':</b> <span id="curEmail">' + esc(cur.email || "-") + "</span></p>" +
+      '<p><b>' + esc(t.phone) + ':</b> <span id="curPhone">…</span></p>' +
       '<p><b>' + esc(t.bal) + ':</b> <span id="curBal" class="price">…</span> <a href="profile.html#balans" style="font-size:13px;margin-left:6px">' + esc(t.more) + '</a> <a href="profile.html#kesbek" style="font-size:13px;margin-left:6px">' + esc(t.more2) + "</a></p>" +
       section(t.nameH,
         '<form id="fName" autocomplete="off"><div class="field"><label for="pName">' + esc(t.name) + '</label><input id="pName" type="text" maxlength="80" value="' + esc(cur.name) + '"></div>' +
         msgBox("n") + '<button class="btn gold" type="submit">' + esc(t.save) + "</button></form>") +
+      section(t.phoneH,
+        '<form id="fPhone" autocomplete="off"><div class="field"><label for="pPhone">' + esc(t.phone) + '</label><input id="pPhone" type="tel" maxlength="20" autocomplete="tel" placeholder="' + esc(t.phonePh) + '" value=""></div>' +
+        msgBox("ph") + '<button class="btn gold" type="submit">' + esc(t.save) + "</button></form>") +
       section(t.emailH,
         '<form id="fEmail" autocomplete="off"><div class="field"><label for="pEmail">' + esc(t.newEmail) + '</label><input id="pEmail" type="email" value="' + esc(cur.email) + '" autocomplete="email"></div>' +
         msgBox("e") + '<button class="btn gold" type="submit">' + esc(t.save) + "</button></form>") +
@@ -65,6 +69,22 @@
       show("n", res);
       if (res.ok) { cur.name = v.trim(); document.getElementById("curName").textContent = cur.name; }
     };
+    document.getElementById("fPhone").onsubmit = async function (e) {
+      e.preventDefault();
+      var v = document.getElementById("pPhone").value;
+      if (!DigiAuth.validatePhone(v)) { show("ph", { ok: false, error: DigiAuth.msg("phoneRequired") }); return; }
+      busy(this, true);
+      var pr = await DBApi.post("/api/shop?action=phone", { phone: v });
+      busy(this, false);
+      if (pr.ok) {
+        var ph = DigiAuth.cleanPhone(v);
+        document.getElementById("curPhone").textContent = ph;
+        document.getElementById("pPhone").value = ph;
+        show("ph", { ok: true, message: DigiAuth.msg("phoneUpdated") });
+      } else {
+        show("ph", { ok: false, error: (pr.data && pr.data.error) || DigiAuth.msg("genericError") });
+      }
+    };
     document.getElementById("fEmail").onsubmit = async function (e) {
       e.preventDefault();
       busy(this, true);
@@ -87,6 +107,14 @@
     document.getElementById("logoutBtn").onclick = async function () { if (window.DigiBalance) DigiBalance.clear(); await DigiAuth.logout(); location.replace("index.html"); };
   }
   draw();
+
+  // WhatsApp nömrəsi serverdən yüklənir
+  DBApi.get("/api/shop?action=me").then(function (pr) {
+    var ph = (pr.ok && pr.data && pr.data.phone) || "";
+    var cp = document.getElementById("curPhone"), inp = document.getElementById("pPhone");
+    if (cp) cp.textContent = ph || "-";
+    if (inp && !inp.value) inp.value = ph;
+  });
 
   // Balans: əvvəlcə keşdən, sonra serverdən (səhifədə həmişə görünür)
   function setBal(n) {
