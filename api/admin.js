@@ -84,6 +84,46 @@ function safeEq(x, y) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+// ---- 2FA (TOTP, RFC 6238). Yalnız ADMIN_TOTP_SECRET (base32) təyin olunubsa aktivdir. ----
+function b32decode(s) {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  s = String(s || "").toUpperCase().replace(/=+$/, "").replace(/[\s-]/g, "");
+  let bits = 0, val = 0;
+  const out = [];
+  for (const ch of s) {
+    const i = A.indexOf(ch);
+    if (i < 0) return null;
+    val = (val << 5) | i;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((val >>> (bits - 8)) & 255);
+      bits -= 8;
+      val &= (1 << bits) - 1;
+    }
+  }
+  return Buffer.from(out);
+}
+function hotp(key, counter) {
+  const buf = Buffer.alloc(8);
+  buf.writeBigUInt64BE(BigInt(counter));
+  const h = crypto.createHmac("sha1", key).update(buf).digest();
+  const o = h[19] & 15;
+  const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1000000).padStart(6, "0");
+}
+// Uyğun gələn addımı qaytarır (±1 pəncərə), yoxdursa null
+function totpMatch(secretB32, code) {
+  const key = b32decode(secretB32);
+  if (!key || key.length < 10) return null;
+  const c = String(code || "").replace(/\s/g, "");
+  if (!/^\d{6}$/.test(c)) return null;
+  const step = Math.floor(Date.now() / 30000);
+  for (const d of [-1, 0, 1]) {
+    if (safeEq(hotp(key, step + d), c)) return step + d;
+  }
+  return null;
+}
+
 function num(v) {
   if (v === null || v === undefined || v === "") return null;
   const n = Number(v);
@@ -122,6 +162,25 @@ async function inner(req, res) {
       await AUTH.audit("login_failed", null, ip);
       await new Promise(function (r) { setTimeout(r, 700); });
       return res.status(401).json({ ok: false, error: "E-poçt və ya şifrə yanlışdır." });
+    }
+    const totpSecret = String(process.env.ADMIN_TOTP_SECRET || "").trim();
+    if (totpSecret) {
+      const b32 = b32decode(totpSecret);
+      if (!b32 || b32.length < 10) {
+        return res.status(500).json({ ok: false, error: "ADMIN_TOTP_SECRET düzgün base32 deyil (Vercel-də yoxlayın)." });
+      }
+      const code = String(b.code || "").replace(/\s/g, "");
+      if (!code) {
+        return res.status(401).json({ ok: false, need_code: true, error: "2FA kodunu daxil edin." });
+      }
+      const matched = totpMatch(totpSecret, code);
+      // eyni kod ikinci dəfə işləməsin (replay qorunması), baza xətasında icazə verilmir
+      const fresh = matched !== null && (await AUTH.rateLimit("totp:" + matched, 1, 120, true));
+      if (!fresh) {
+        await AUTH.audit("login_2fa_failed", null, ip);
+        await new Promise(function (r) { setTimeout(r, 700); });
+        return res.status(401).json({ ok: false, need_code: true, error: "2FA kodu yanlışdır və ya vaxtı bitib." });
+      }
     }
     await AUTH.audit("login_ok", null, ip);
     const token = sign({ role: "admin", iat: Date.now(), exp: Date.now() + 8 * 60 * 60 * 1000 });
