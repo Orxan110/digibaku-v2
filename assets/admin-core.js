@@ -12,6 +12,8 @@
   var login = document.getElementById("login");
   var pw = document.getElementById("pw");
   var em = document.getElementById("em");
+  var tp = document.getElementById("tp");
+  var tpWrap = document.getElementById("tpWrap");
   var PRODUCTS = [];
   var side = document.getElementById("side");
   var nav = document.getElementById("nav");
@@ -454,20 +456,26 @@
       var r = await fetch("/api/admin?action=login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: em.value, password: pw.value })
+        body: JSON.stringify({ email: em.value, password: pw.value, code: tp ? tp.value : "" })
       });
       var d = await r.json().catch(function () { return {}; });
-      if (!r.ok) { showMsg(d.error || "Xəta baş verdi."); return; }
+      if (!r.ok) {
+        if (d.need_code && tpWrap) { tpWrap.style.display = ""; if (tp) tp.focus(); }
+        showMsg(d.error || "Xəta baş verdi.");
+        return;
+      }
       localStorage.setItem(KEY, d.token);
       pw.value = "";
       em.value = "";
+      if (tp) tp.value = "";
+      if (tpWrap) tpWrap.style.display = "none";
       start();
     } catch (e) {
       showMsg("Xəta: " + String(e && e.message || e));
     }
   };
 
-  [em, pw].forEach(function (el) {
+  [em, pw, tp].forEach(function (el) {
     if (!el) return;
     el.addEventListener("keydown", function (e) {
       if (e.key === "Enter") document.getElementById("loginBtn").click();
