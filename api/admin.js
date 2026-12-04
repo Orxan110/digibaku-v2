@@ -218,10 +218,20 @@ async function inner(req, res) {
   if (req.method === "POST" && action === "order_status") {
     const b = body(req);
     if (!STATUSES.includes(b.status)) return res.status(400).json({ ok: false, error: "Status yanlışdır." });
+    // Ləğv edilmiş sifariş yenidən açıla bilməz (balans artıq qaytarılıb; açılsa müştəri pulsuz məhsul alar).
+    // Yoxlama eyni sorğuda aparılır ki, iki sorğunun yarışı (race) keçid yarada bilməsin.
     const r = await pool.query(
-      "update orders set status = $1, updated_at = now() where id = $2 returning id, status",
+      `update orders set status = $1, updated_at = now()
+       where id = $2 and (status <> 'cancelled' or $1 = 'cancelled')
+       returning id, status`,
       [b.status, String(b.id)]);
-    if (!r.rowCount) return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." });
+    if (!r.rowCount) {
+      const ex = await pool.query("select status from orders where id = $1", [String(b.id)]);
+      if (ex.rowCount) {
+        return res.status(409).json({ ok: false, error: "Ləğv edilmiş sifarişin statusu dəyişdirilə bilməz. Müştəri üçün yeni sifariş yaradın." });
+      }
+      return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." });
+    }
     try {
       await ensureCustomerTables(pool);
       if (b.status === "confirmed" || b.status === "completed") {
