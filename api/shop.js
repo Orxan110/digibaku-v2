@@ -2,6 +2,7 @@ const { pool, getUser, ensureSchema, NEON_BASE, upstreamOrigin, FALLBACK_ORIGIN 
 const { rateLimit, clientIp, sameOrigin } = require("./_auth");
 const { ensureCustomerTables } = require("../lib/customers");
 const { expiringSql } = require("../lib/subs");
+const SEC = require("../lib/security");
 
 function body(req) {
   if (!req.body) return {};
@@ -94,6 +95,11 @@ async function authProxy(req, res) {
     else if (/password|verif/.test(path) && path !== "change-password") ok = await rateLimit("auth-pw:" + ip, 5, 3600);
     else if (path === "change-password" || path === "change-email") ok = await rateLimit("auth-chg:" + ip, 10, 3600);
     if (!ok) return res.status(429).json({ message: "Çox cəhd edildi. Bir az sonra yenidən yoxlayın." });
+  }
+
+  // Təcili dondurma: "signup" açarı aktivdirsə yeni qeydiyyat qəbul olunmur (giriş işləyir)
+  if (path === "sign-up/email" && req.method === "POST" && (await SEC.isFrozen(pool, "signup"))) {
+    return res.status(503).json({ message: "Qeydiyyat müvəqqəti dayandırılıb. Bir az sonra yenidən cəhd edin." });
   }
 
   const qs = new URLSearchParams();
@@ -481,9 +487,29 @@ async function phoneSet(req, res) {
   }
 }
 
+// Cihaz izi: giriş etmiş istifadəçinin brauzer izi (hash) qeyd olunur. Saxtakarlığa (çoxlu hesab) qarşıdır.
+async function deviceMark(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") return res.status(405).json({ ok: false });
+  if (!sameOrigin(req)) return res.status(403).json({ ok: false });
+  try {
+    const user = await getUser(req);
+    if (!user) return res.status(401).json({ ok: false });
+    const fp = SEC.cleanFp(body(req).fp);
+    if (!fp) return res.status(400).json({ ok: false });
+    if (!(await rateLimit("device:" + user.id, 30, 3600))) return res.status(429).json({ ok: false });
+    await SEC.recordDevice(pool, String(user.id), fp, clientIp(req));
+    return res.status(200).json({ ok: true });
+  } catch (e) {
+    console.error("device:", e);
+    return res.status(500).json({ ok: false });
+  }
+}
+
 module.exports = async function handler(req, res) {
   const action = (req.query && req.query.action) || "";
   if (action === "auth") return authProxy(req, res);
+  if (action === "device") return deviceMark(req, res);
   if (action === "extra" && req.method === "GET") return extra(req, res);
   if (action === "review") return review(req, res);
   if (action === "wish") return wishlist(req, res);

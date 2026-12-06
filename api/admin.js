@@ -4,6 +4,7 @@ const AUTH = require("./_auth");
 const { ensureDiscountTable } = require("../lib/pricing");
 const { ensureCustomerTables, creditCashback, reverseOrder } = require("../lib/customers");
 const { expiringSql } = require("../lib/subs");
+const SEC = require("../lib/security");
 
 const IMG_RE = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/;
 const IMG_MAX_BYTES = 2 * 1024 * 1024;
@@ -222,6 +223,18 @@ async function inner(req, res) {
     // Yoxlama eyni sorğuda aparılır ki, iki sorğunun yarışı (race) keçid yarada bilməsin.
     // Status dəyişikliyi + keşbek / ləğv (balans, kupon qaytarılması) BİR tranzaksiyadadır:
     // yan əməliyyat xəta versə status da geri qaytarılır (əvvəl status dəyişib keşbek getmirdi).
+    // Risk yoxlamasında olan sifariş əvvəl "Təhlükəsizdir" ilə buraxılmalıdır (ləğv həmişə mümkündür).
+    // Sütun hələ yoxdursa (heç bir sifariş riskləndirilməyibsə) yoxlama səssizcə keçilir.
+    if (b.status === "confirmed" || b.status === "processing" || b.status === "completed") {
+      let held = null;
+      try {
+        const h = await pool.query("select risk_hold, risk_score from orders where id = $1", [String(b.id)]);
+        if (h.rows[0] && h.rows[0].risk_hold === true) held = h.rows[0].risk_score;
+      } catch (e) { held = null; }
+      if (held !== null) {
+        return res.status(409).json({ ok: false, error: "Bu sifariş risk yoxlamasındadır (risk balı " + held + "). Əvvəl kartdakı «Təhlükəsizdir — burax» düyməsi ilə buraxın." });
+      }
+    }
     await ensureCustomerTables(pool);
     const client = await pool.connect();
     let r;
@@ -469,10 +482,20 @@ async function inner(req, res) {
   if (req.method === "GET" && action === "orders2") {
     await ensureNoteCol();
     await ensureDeliveryCol();
-    const r = await pool.query(
-      `select o.id, o.total, o.status, o.items, o.created_at, o.admin_note, o.delivery_info, u.email, u.name
-       from orders o left join neon_auth."user" u on u.id = o.user_id
-       order by o.created_at desc limit 500`);
+    await SEC.ensure(pool);
+    let r;
+    try {
+      r = await pool.query(
+        `select o.id, o.total, o.status, o.items, o.created_at, o.admin_note, o.delivery_info, u.email, u.name,
+                o.risk_score, o.risk_reasons, o.risk_hold
+         from orders o left join neon_auth."user" u on u.id = o.user_id
+         order by o.created_at desc limit 500`);
+    } catch (e) {
+      r = await pool.query(
+        `select o.id, o.total, o.status, o.items, o.created_at, o.admin_note, o.delivery_info, u.email, u.name
+         from orders o left join neon_auth."user" u on u.id = o.user_id
+         order by o.created_at desc limit 500`);
+    }
     return res.status(200).json({ ok: true, orders: r.rows });
   }
 
@@ -976,6 +999,12 @@ async function inner(req, res) {
     const r = await pool.query("delete from scheduled_discounts where id = $1 returning id", [parseInt(body(req).id, 10) || 0]);
     if (!r.rowCount) return res.status(404).json({ ok: false, error: "Endirim tapılmadı." });
     return res.status(200).json({ ok: true });
+  }
+
+  // ================= TƏHLÜKƏSİZLİK MƏRKƏZİ =================
+  if (SEC.isAdminAction(action)) {
+    const handled = await SEC.adminHandle(pool, action, req, res, body(req), { audit: AUTH.audit, ip: AUTH.clientIp(req) });
+    if (handled) return;
   }
 
   // ================= ADMIN-EXTRA (son) =================

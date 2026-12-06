@@ -1,5 +1,6 @@
 const { pool, getUserId } = require("./_db");
-const { rateLimit, sameOrigin } = require("./_auth");
+const { rateLimit, sameOrigin, clientIp } = require("./_auth");
+const SEC = require("../lib/security");
 const { activeDiscounts, unitPrice } = require("../lib/pricing");
 const { ensureCustomerTables } = require("../lib/customers");
 
@@ -135,6 +136,8 @@ module.exports = async function handler(req, res) {
       }
       const b = body(req);
       const code = normalizeCode(b.coupon);
+      // Təcili dondurma: "balans" açarı aktivdirsə balans ödənişə tətbiq olunmur (önizləmə və sifariş eyni davranır)
+      const balFrozen = await SEC.isFrozen(pool, "balance");
 
       // Kupon cəhdləri (kod tapmaq üçün brute-force-un qarşısı): istifadəçi başına 10 dəqiqədə 30
       if (code && !(await rateLimit("coupon:" + userId, 30, 600))) {
@@ -151,12 +154,17 @@ module.exports = async function handler(req, res) {
         }
         const afterCoupon = round2(priced.subtotal - disc);
         const bal = await pool.query("select balance from customer_profiles where user_id = $1", [userId]);
-        const balance = bal.rows[0] ? Number(bal.rows[0].balance) : 0;
+        const balance = (bal.rows[0] && !balFrozen) ? Number(bal.rows[0].balance) : 0;
         const balUsed = round2(Math.min(Math.max(balance, 0), afterCoupon));
         return res.status(200).json({
           ok: true, subtotal: priced.subtotal, coupon: applied,
           discount: disc, balance_used: balUsed, total: round2(afterCoupon - balUsed)
         });
+      }
+
+      // Təcili dondurma: "orders" açarı aktivdirsə yeni sifariş qəbul olunmur
+      if (await SEC.isFrozen(pool, "orders")) {
+        return res.status(503).json({ ok: false, error: "Sifariş qəbulu müvəqqəti dayandırılıb (texniki işlər). Bir az sonra yenidən cəhd edin." });
       }
 
       // Spam sifarişlərə qarşı: istifadəçi başına saatda 10 sifariş
@@ -165,6 +173,11 @@ module.exports = async function handler(req, res) {
       }
 
       const priced = await priceCart(b.items);
+      // Risk balının ilkin hissəsi (baza qoşulmasından əvvəl; xəta olarsa sifariş yenə də keçir)
+      const riskPre = await SEC.riskPrecheck(pool, {
+        userId: userId, ip: clientIp(req), fp: SEC.cleanFp(req.headers["x-device"]),
+        subtotal: priced.subtotal, hasCoupon: !!code
+      });
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
@@ -176,7 +189,7 @@ module.exports = async function handler(req, res) {
         // Balans: kupon endirimindən sonra qalan məbləğdən çıxılır (müştərinin balansı varsa)
         const afterCoupon = round2(priced.subtotal - disc);
         const bal = await client.query("select balance from customer_profiles where user_id = $1 for update", [userId]);
-        const balance = bal.rows[0] ? Number(bal.rows[0].balance) : 0;
+        const balance = (bal.rows[0] && !balFrozen) ? Number(bal.rows[0].balance) : 0;
         const balUsed = round2(Math.min(Math.max(balance, 0), afterCoupon));
         const total = round2(afterCoupon - balUsed);
         const ins = await client.query(
@@ -196,6 +209,19 @@ module.exports = async function handler(req, res) {
             "insert into coupon_uses (code, user_id, order_id) values ($1, $2, $3)",
             [usedCode, userId, String(ins.rows[0].id)]);
           await client.query("update coupons set used_count = used_count + 1 where code = $1", [usedCode]);
+        }
+        // Risk balı sifarişlə birlikdə yazılır. Alınmasa sifariş yenə də yaranır (savepoint).
+        const risk = SEC.riskFinish(riskPre, { subtotal: priced.subtotal, balUsed: balUsed });
+        if (risk.score > 0) {
+          try {
+            await client.query("SAVEPOINT risk_sp");
+            await client.query(
+              "update orders set risk_score = $2, risk_reasons = $3, risk_hold = $4 where id = $1",
+              [ins.rows[0].id, risk.score, risk.reasons, risk.hold]);
+          } catch (re) {
+            await client.query("ROLLBACK TO SAVEPOINT risk_sp").catch(function () {});
+            console.error("risk write:", re && re.message);
+          }
         }
         await client.query("COMMIT");
         return res.status(201).json({ ok: true, order: ins.rows[0] });
