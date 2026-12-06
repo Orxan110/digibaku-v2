@@ -48,6 +48,11 @@ window.DBApi = {
     try {
       var h = await this.authHeaders(url);
       h["Content-Type"] = "application/json";
+      try {
+        // Cihaz izi (saxtakarlığa qarşı) yalnız sifariş sorğusu ilə göndərilir
+        var fp = url.indexOf("/api/orders") === 0 ? localStorage.getItem("digibaku_fp") : "";
+        if (fp) h["X-Device"] = fp;
+      } catch (e) {}
       var r = await fetch(url, { method: "POST", credentials: "include", headers: h, body: JSON.stringify(body) });
       var j = await r.json().catch(function () { return {}; });
       return { ok: r.ok, status: r.status, data: j };

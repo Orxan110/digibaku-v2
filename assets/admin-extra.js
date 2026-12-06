@@ -123,6 +123,11 @@
       "<b>#" + esc(shortId(o.id)) + '</b><span class="price">' + fmt(o.total) + " AZN</span></div>" +
       '<p style="margin:4px 0"><span style="background:' + color + ';color:#000;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700">' +
       esc(LABELS[o.status] || o.status) + "</span></p>" +
+      (o.risk_hold
+        ? '<p style="margin:4px 0;color:#f87171;font-size:13px">⚠️ Risk yoxlamasında · bal ' + esc(o.risk_score) + " · " + esc(o.risk_reasons || "") + "</p>" +
+          '<button type="button" class="btn gold" data-release="' + esc(o.id) + '" style="margin-bottom:8px">✅ Təhlükəsizdir — burax</button>'
+        : (o.risk_score >= 30
+          ? '<p style="margin:4px 0;color:#f59e0b;font-size:12px">Risk ' + esc(o.risk_score) + " · " + esc(o.risk_reasons || "") + "</p>" : "")) +
       '<p class="muted" style="font-size:13px;word-break:break-all">' + (o.name ? esc(o.name) + " · " : "") +
       esc(o.email || "—") + " · " + esc(new Date(o.created_at).toLocaleString("az-AZ")) + "</p>" +
       '<p style="margin:6px 0">' + (o.items || []).map(function (i) {
@@ -189,6 +194,14 @@
         b.disabled = true;
         if (await setStatus(id, NEXT[o.status])) drawOrders();
         else b.disabled = false;
+      } else if ((id = b.getAttribute("data-release"))) {
+        var rr = await api("/api/admin?action=sec_release", { method: "POST", body: { id: id } });
+        if (rr.status === 401) { expired(); return; }
+        if (!rr.ok) { showMsg(fetchErr(rr, "Buraxılmadı.")); return; }
+        var orl = findOrder(id);
+        if (orl) orl.risk_hold = false;
+        showMsg("✅ Sifariş buraxıldı: #" + shortId(id));
+        drawOrders();
       } else if ((id = b.getAttribute("data-copy"))) {
         var oc = findOrder(id);
         if (oc) { await copyText(orderSummary(oc)); showMsg("📋 Sifariş məlumatı kopyalandı: #" + shortId(id)); }

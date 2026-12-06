@@ -724,3 +724,11 @@
     }).catch(function () {});
   } catch (e) {}
 })();
+
+/* DigiBaku — cihaz izi modulunu yüklə (saxtakarlığa qarşı) */
+(function () {
+  try {
+    var load = function () { var s = document.createElement("script"); s.src = "/assets/device.js?v=1"; document.body.appendChild(s); };
+    if (document.body) load(); else document.addEventListener("DOMContentLoaded", load);
+  } catch (e) {}
+})();
