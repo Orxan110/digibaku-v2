@@ -220,28 +220,39 @@ async function inner(req, res) {
     if (!STATUSES.includes(b.status)) return res.status(400).json({ ok: false, error: "Status yanlışdır." });
     // Ləğv edilmiş sifariş yenidən açıla bilməz (balans artıq qaytarılıb; açılsa müştəri pulsuz məhsul alar).
     // Yoxlama eyni sorğuda aparılır ki, iki sorğunun yarışı (race) keçid yarada bilməsin.
-    const r = await pool.query(
-      `update orders set status = $1, updated_at = now()
-       where id = $2 and (status <> 'cancelled' or $1 = 'cancelled')
-       returning id, status`,
-      [b.status, String(b.id)]);
-    if (!r.rowCount) {
-      const ex = await pool.query("select status from orders where id = $1", [String(b.id)]);
-      if (ex.rowCount) {
-        return res.status(409).json({ ok: false, error: "Ləğv edilmiş sifarişin statusu dəyişdirilə bilməz. Müştəri üçün yeni sifariş yaradın." });
-      }
-      return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." });
-    }
+    // Status dəyişikliyi + keşbek / ləğv (balans, kupon qaytarılması) BİR tranzaksiyadadır:
+    // yan əməliyyat xəta versə status da geri qaytarılır (əvvəl status dəyişib keşbek getmirdi).
+    await ensureCustomerTables(pool);
+    const client = await pool.connect();
+    let r;
     try {
-      await ensureCustomerTables(pool);
+      await client.query("BEGIN");
+      r = await client.query(
+        `update orders set status = $1, updated_at = now()
+         where id = $2 and (status <> 'cancelled' or $1 = 'cancelled')
+         returning id, status`,
+        [b.status, String(b.id)]);
+      if (!r.rowCount) {
+        await client.query("ROLLBACK");
+        const ex = await pool.query("select status from orders where id = $1", [String(b.id)]);
+        if (ex.rowCount) {
+          return res.status(409).json({ ok: false, error: "Ləğv edilmiş sifarişin statusu dəyişdirilə bilməz. Müştəri üçün yeni sifariş yaradın." });
+        }
+        return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." });
+      }
       if (b.status === "confirmed" || b.status === "completed") {
-        await creditCashback(pool, b.id);
+        await creditCashback(client, b.id);
       }
       if (b.status === "cancelled") {
-        await reverseOrder(pool, b.id);
+        await reverseOrder(client, b.id);
       }
+      await client.query("COMMIT");
     } catch (e) {
-      console.error("balance/cashback:", e);
+      await client.query("ROLLBACK").catch(function () {});
+      console.error("order_status:", e);
+      return res.status(500).json({ ok: false, error: "Status dəyişmədi (balans/keşbek xətası). Yenidən cəhd edin." });
+    } finally {
+      client.release();
     }
     return res.status(200).json({ ok: true, order: r.rows[0] });
   }
