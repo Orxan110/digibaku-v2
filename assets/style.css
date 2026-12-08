@@ -29,6 +29,8 @@ select.lang{background:var(--card);color:var(--text);border:1px solid var(--line
 .banner{margin:16px 0;border-radius:var(--r);border:1px solid var(--line);background:linear-gradient(135deg,#1a1a1a,#0a0a0a);padding:32px 24px}
 .banner h1{font-size:clamp(24px,5vw,38px);line-height:1.2;margin-bottom:10px}
 .banner h1 em{color:var(--gold);font-style:normal}
+.banner.has-img{background-size:cover;background-position:center;background-repeat:no-repeat;min-height:220px;display:flex;flex-direction:column;justify-content:center}
+.banner.has-img h1,.banner.has-img p{color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .banner p{color:var(--muted);margin-bottom:18px;max-width:560px}
 section{margin:28px 0}
 section h2{font-size:20px;margin-bottom:14px}
