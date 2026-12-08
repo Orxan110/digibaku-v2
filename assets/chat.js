@@ -369,6 +369,7 @@
     if (fromInput) { textEl.value = ""; autosize(); saveDraft(""); }
     removeRate();
     showTyping();
+    var t0 = Date.now();
 
     try {
       var r = await fetch("/api/chat?action=send", {
@@ -386,7 +387,16 @@
       if (pend.parentNode) pend.parentNode.removeChild(pend);
       hideTyping();
       addMessages([d.message]);
-      if (d.bot) addMessages([d.bot]);
+      scrollDown();
+      if (d.bot) {
+        // İnsan kimi: cavabın uzunluğuna görə 0.7–2.6 san "yazır..." göstərilir, sonra mesaj çıxır
+        var wait = Math.min(2600, 700 + String(d.bot.body || "").length * 15) - (Date.now() - t0);
+        showTyping();
+        scrollDown();
+        if (wait > 0) await new Promise(function (ok) { setTimeout(ok, wait); });
+        hideTyping();
+        addMessages([d.bot]);
+      }
       scrollDown();
     } catch (e) {
       if (pend.parentNode) pend.parentNode.removeChild(pend);
