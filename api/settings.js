@@ -30,7 +30,7 @@ module.exports = async function handler(req, res) {
     res.setHeader("Cache-Control", "no-store, max-age=0");
     try {
       let cols = "id, title_az, title_ru, title_en, subtitle_az, subtitle_ru, subtitle_en, cta_label_az, cta_label_ru, cta_label_en, cta_url, image_url";
-      try { await ensureOffer(); cols += ", offer"; } catch (e) { console.error("banner offer col:", e); }
+      try { await ensureOffer(); cols += ", image_mobile_url"; } catch (e) { console.error("banner cols:", e); }
       const b = await pool.query(
         `select ${cols} from banners where active = true
          order by coalesce(sort_order::int, 0) asc, created_at desc limit 5`);
