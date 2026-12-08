@@ -119,7 +119,7 @@
     });
   }
 
-  async function compressImage(file) {
+  async function compressImage(file, maxDim) {
     var bm;
     try { bm = await loadBitmap(file); }
     catch (e) {
@@ -131,7 +131,7 @@
         throw new Error("Şəkil oxunmadı. Fayl HEIC/AVIF ola bilər. Telefonda şəkli JPG/PNG kimi saxlayın (və ya ekran görüntüsü alıb onu seçin) və yenidən yoxlayın.");
       }
     }
-    var k = Math.min(1, 1000 / Math.max(bm.w, bm.h, 1));
+    var k = Math.min(1, (maxDim || 1000) / Math.max(bm.w, bm.h, 1));
     var c = document.createElement("canvas");
     c.width = Math.max(1, Math.round(bm.w * k));
     c.height = Math.max(1, Math.round(bm.h * k));
@@ -150,20 +150,21 @@
   var UPLOADING = 0;
   function alertMsg(t) { showMsg(t); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {} try { alert(t); } catch (e) {} }
 
-  async function uploadImage(file) {
-    var dataUrl = await compressImage(file);
+  async function uploadImage(file, maxDim) {
+    var dataUrl = await compressImage(file, maxDim);
     var r = await api("/api/admin?action=image_upload", { method: "POST", body: { data: dataUrl } });
     if (r.status === 401) { expired(); return null; }
     if (!r.ok || !r.data || !r.data.url) throw new Error(fetchErr(r, "Şəkil yüklənmədi (server xətası " + r.status + ")."));
     return r.data.url;
   }
 
-  function fileRow(url) {
-    var prev = '<img data-prev src="' + esc(url || "") + '" alt="" style="width:64px;height:64px;object-fit:contain;' +
-      'border-radius:8px;background:#1a1a1a;border:1px solid #262626;flex:0 0 64px;' + (url ? "" : "display:none") + '">';
-    return '<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px">' + prev +
+  function fileRow(url, opt) {
+    opt = opt || {};
+    var prev = '<img data-prev src="' + esc(url || "") + '" alt="" style="' + (opt.wide ? "width:110px;height:56px;" : "width:64px;height:64px;") + 'object-fit:contain;' +
+      'border-radius:8px;background:#1a1a1a;border:1px solid #262626;flex:0 0 auto;' + (url ? "" : "display:none") + '">';
+    return '<div data-filerow="1" style="display:flex;gap:10px;align-items:center;margin-bottom:10px">' + prev +
       '<label class="btn" style="flex:1;text-align:center;cursor:pointer;margin:0">📷 Şəkil seç (telefon və ya kompüter)' +
-      '<input type="file" accept="image/*" data-file style="display:none"></label></div>';
+      '<input type="file" accept="image/*" data-file' + (opt.target ? ' data-target="' + opt.target + '"' : "") + (opt.max ? ' data-max="' + opt.max + '"' : "") + ' style="display:none"></label></div>';
   }
 
   function bindFiles(root) {
@@ -172,12 +173,14 @@
         var f = input.files && input.files[0];
         if (!f) return;
         var box = input.closest("[data-box]");
-        var hidden = box.querySelector('[data-f="image_url"]');
-        var img = box.querySelector("[data-prev]");
+        var target = input.getAttribute("data-target") || "image_url";
+        var maxDim = Number(input.getAttribute("data-max")) || 1000;
+        var hidden = box.querySelector('[data-f="' + target + '"]');
+        var img = input.closest("[data-filerow]").querySelector("[data-prev]");
         showMsg("Şəkil hazırlanır və yüklənir... Gözləyin.");
         UPLOADING++;
         try {
-          var url = await uploadImage(f);
+          var url = await uploadImage(f, maxDim);
           if (url) {
             hidden.value = url;
             img.onerror = function () { alertMsg("Şəkil yükləndi, amma açılmır. Yenidən seçin."); hidden.value = ""; img.style.display = "none"; };

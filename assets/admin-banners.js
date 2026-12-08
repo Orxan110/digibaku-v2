@@ -13,7 +13,6 @@
 
   function bannerCard(b, isNew, live) {
     var id = isNew ? "" : b.id;
-    var of = (b && b.offer && typeof b.offer === "object") ? b.offer : {};
     return '<div class="card-box" data-bid="' + esc(id) + '" data-box="1" style="margin-bottom:12px">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
       "<b>" + (isNew ? "Yeni banner" : esc(b.title_az)) + "</b>" +
@@ -26,24 +25,17 @@
       field("Alt başlıq (AZ)", "subtitle_az", b && b.subtitle_az) +
       field("Alt başlıq (RU)", "subtitle_ru", b && b.subtitle_ru) +
       field("Alt başlıq (EN)", "subtitle_en", b && b.subtitle_en) +
-      '<div style="margin:10px 0 6px;padding:10px;border:1px dashed #333;border-radius:10px">' +
-      '<b style="font-size:13px">🎁 Kampaniya məhsulu (istəyə bağlı)</b>' +
-      '<div class="muted" style="font-size:12px;margin:4px 0 8px">Yalnız bu bannerdə görünür, məhsullar siyahısına qarışmır. Banneri silən kimi bu məlumat da silinir.</div>' +
-      field("Məhsulun adı (məs: ChatGPT Plus)", "offer_name", of.name) +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
-      "<div>" + field("Köhnə qiymət (AZN)", "offer_old", of.old) + "</div>" +
-      "<div>" + field("Yeni qiymət (AZN)", "offer_new", of.new) + "</div></div>" +
-      field("Qeyd (AZ), məs: Yalnız 25 martadək", "offer_note_az", of.note_az) +
-      field("Qeyd (RU)", "offer_note_ru", of.note_ru) +
-      field("Qeyd (EN)", "offer_note_en", of.note_en) +
-      "</div>" +
       field("Düymə yazısı (AZ)", "cta_label_az", b && b.cta_label_az) +
       field("Düymə yazısı (RU)", "cta_label_ru", b && b.cta_label_ru) +
       field("Düymə yazısı (EN)", "cta_label_en", b && b.cta_label_en) +
       field("Düymə linki (məs: products.html)", "cta_url", b && b.cta_url) +
-      '<label class="muted" style="font-size:12px">Banner şəkli</label>' +
-      fileRow(b && b.image_url) +
+      '<div class="muted" style="font-size:12px;margin:8px 0 6px;line-height:1.5">Şəkil əlavə olunsa, banner TAM şəkil kimi göstərilir (yazılar şəklin üstünə düşmür, şəklin özündə olmalıdır). Düymə linki varsa, bütün banner kliklənir. Kompüter üçün tövsiyə: <b>1600×670 px</b>. Telefon üçün ayrıca şəkil istəsəniz, aşağıdakı ikinci xanaya <b>900×600 px</b> yükləyin; boş qalsa, telefonda da birinci şəkil çıxır.</div>' +
+      '<label class="muted" style="font-size:12px">Banner şəkli (kompüter)</label>' +
+      fileRow(b && b.image_url, { wide: true, max: 1600 }) +
       field("və ya şəkil URL-i (istəyə bağlı)", "image_url", b && b.image_url) +
+      '<label class="muted" style="font-size:12px">Banner şəkli (telefon, istəyə bağlı)</label>' +
+      fileRow(b && b.image_mobile_url, { wide: true, max: 1200, target: "image_mobile_url" }) +
+      field("və ya telefon şəkli URL-i (istəyə bağlı)", "image_mobile_url", b && b.image_mobile_url) +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">' +
       '<div><label class="muted" style="font-size:12px">Sıra</label>' +
       '<input data-f="sort_order" type="number" value="' + esc(b ? b.sort_order : 0) + '" style="' + INP + '"></div>' +
@@ -59,9 +51,7 @@
       title_az: val(card, "title_az"), title_ru: val(card, "title_ru"), title_en: val(card, "title_en"),
       subtitle_az: val(card, "subtitle_az"), subtitle_ru: val(card, "subtitle_ru"), subtitle_en: val(card, "subtitle_en"),
       cta_label_az: val(card, "cta_label_az"), cta_label_ru: val(card, "cta_label_ru"), cta_label_en: val(card, "cta_label_en"),
-      cta_url: val(card, "cta_url"), image_url: val(card, "image_url"),
-      offer_name: val(card, "offer_name"), offer_old: val(card, "offer_old"), offer_new: val(card, "offer_new"),
-      offer_note_az: val(card, "offer_note_az"), offer_note_ru: val(card, "offer_note_ru"), offer_note_en: val(card, "offer_note_en"),
+      cta_url: val(card, "cta_url"), image_url: val(card, "image_url"), image_mobile_url: val(card, "image_mobile_url"),
       sort_order: val(card, "sort_order"), active: val(card, "active")
     };
   }

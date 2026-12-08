@@ -1,6 +1,6 @@
 (function () {
   var lang = (window.DB && DB.lang) || "az";
-  var KEY = "dbk_banners_v3";
+  var KEY = "dbk_banners_v4";
   var DELAY = 5000;
   var box = document.querySelector(".banner");
   if (!box) return;
@@ -9,45 +9,20 @@
   var s = document.getElementById("heroSub");
   var btn = document.getElementById("heroBtn");
   var defBtnText = btn ? btn.textContent : "", defBtnHref = btn ? btn.getAttribute("href") : "";
-  var offerEl = document.createElement("div");
-  offerEl.className = "bn-offer";
-  offerEl.style.display = "none";
-  if (s && s.parentNode) s.parentNode.insertBefore(offerEl, s.nextSibling);
+  var mediaEl = document.createElement("a");
+  mediaEl.className = "bn-media";
+  box.insertBefore(mediaEl, box.firstChild);
+  var countEl = document.createElement("span");
+  countEl.className = "bn-count";
+  box.appendChild(countEl);
   var list = [], idx = 0, timer = null, dotsEl = null, sig = "";
 
   function pick(b, key) {
     return b[key + "_" + lang] || b[key + "_az"] || "";
   }
 
-  function fmt(n) { n = Number(n); return (Math.round(n * 100) % 100 === 0 ? String(Math.round(n)) : n.toFixed(2)) + " AZN"; }
-
-  function applyOffer(b) {
-    var o = b.offer;
-    offerEl.textContent = "";
-    if (!o || typeof o !== "object") { offerEl.style.display = "none"; return; }
-    var name = o.name, oldP = Number(o.old), newP = Number(o.new);
-    var note = o["note_" + lang] || o.note_az || "";
-    var hasOld = o.old !== null && o.old !== undefined && o.old !== "" && isFinite(oldP);
-    var hasNew = o.new !== null && o.new !== undefined && o.new !== "" && isFinite(newP);
-    if (!name && !hasOld && !hasNew && !note) { offerEl.style.display = "none"; return; }
-    function add(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; offerEl.appendChild(e); }
-    if (name) add("span", "bn-name", name);
-    if (hasOld && hasNew && oldP > newP && newP >= 0) {
-      add("s", "bn-old", fmt(oldP));
-      add("b", "bn-new", fmt(newP));
-      add("span", "bn-pct", "-" + Math.round((1 - newP / oldP) * 100) + "%");
-    } else if (hasNew) {
-      add("b", "bn-new", fmt(newP));
-    } else if (hasOld) {
-      add("b", "bn-new", fmt(oldP));
-    }
-    if (note) add("span", "bn-note", note);
-    offerEl.style.display = "";
-  }
-
   function apply(b) {
     if (!b) return;
-    applyOffer(b);
     if (h && pick(b, "title")) h.textContent = pick(b, "title");
     if (s) s.textContent = pick(b, "subtitle");
     if (btn) {
@@ -60,12 +35,28 @@
         btn.setAttribute("href", (url && /^(\/(?!\/)|#|https:\/\/|[a-z0-9_-]+(\.html)?([?#]|$))/i.test(url)) ? url : defBtnHref);
       }
     }
+    var okUrl = function (u) { return u && /^(\/(?!\/)|#|https:\/\/|[a-z0-9_-]+(\.html)?([?#]|$))/i.test(u); };
+    var link = b.cta_url ? String(b.cta_url).trim() : "";
     if (b.image_url) {
-      var u = String(b.image_url).replace(/'/g, "%27");
-      box.style.backgroundImage = "linear-gradient(rgba(0,0,0,.35),rgba(0,0,0,.65)),url('" + u + "')";
+      mediaEl.textContent = "";
+      var pic = document.createElement("picture");
+      if (b.image_mobile_url) {
+        var src = document.createElement("source");
+        src.media = "(max-width:640px)";
+        src.srcset = b.image_mobile_url;
+        pic.appendChild(src);
+      }
+      var im = document.createElement("img");
+      im.src = b.image_url;
+      im.alt = pick(b, "title");
+      im.decoding = "async";
+      pic.appendChild(im);
+      mediaEl.appendChild(pic);
+      if (okUrl(link)) mediaEl.setAttribute("href", link); else mediaEl.removeAttribute("href");
       box.classList.add("has-img");
     } else {
-      box.style.backgroundImage = "";
+      mediaEl.textContent = "";
+      mediaEl.removeAttribute("href");
       box.classList.remove("has-img");
     }
   }
@@ -74,6 +65,7 @@
     if (!dotsEl) return;
     var d = dotsEl.children;
     for (var i = 0; i < d.length; i++) d[i].className = i === idx ? "on" : "";
+    countEl.textContent = (idx + 1) + "/" + list.length;
   }
 
   function show(i, instant) {
@@ -92,6 +84,7 @@
 
   function buildDots() {
     if (dotsEl) { dotsEl.remove(); dotsEl = null; }
+    countEl.textContent = "";
     if (list.length < 2) return;
     dotsEl = document.createElement("div");
     dotsEl.className = "bn-dots";
@@ -106,7 +99,7 @@
   }
 
   function preload() {
-    list.forEach(function (b) { if (b.image_url) { var im = new Image(); im.src = b.image_url; } });
+    list.forEach(function (b) { if (b.image_url) { var im = new Image(); im.src = b.image_url; } if (b.image_mobile_url) { var m = new Image(); m.src = b.image_mobile_url; } });
   }
 
   function setList(arr, instant) {
