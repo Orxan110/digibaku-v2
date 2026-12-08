@@ -30,8 +30,15 @@ select.lang{background:var(--card);color:var(--text);border:1px solid var(--line
 .banner h1{font-size:clamp(24px,5vw,38px);line-height:1.2;margin-bottom:10px}
 .banner h1 em{color:var(--gold);font-style:normal}
 .banner{position:relative}
-.banner h1,.banner p,.banner .btn{transition:opacity .25s ease}
-.banner.bn-out h1,.banner.bn-out p,.banner.bn-out .btn{opacity:0}
+.banner h1,.banner p,.banner .btn,.banner .bn-offer{transition:opacity .25s ease}
+.banner.bn-out h1,.banner.bn-out p,.banner.bn-out .btn,.banner.bn-out .bn-offer{opacity:0}
+.bn-offer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 16px}
+.bn-offer .bn-name{font-weight:700;font-size:18px}
+.bn-offer .bn-old{color:var(--muted);opacity:.85}
+.bn-offer .bn-new{color:var(--gold);font-size:22px}
+.bn-offer .bn-pct{background:var(--gold);color:#000;font-weight:700;border-radius:999px;padding:2px 10px;font-size:13px}
+.bn-offer .bn-note{color:var(--muted);font-size:14px;width:100%}
+.banner.has-img .bn-offer .bn-name,.banner.has-img .bn-offer .bn-old,.banner.has-img .bn-offer .bn-note{color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .bn-dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:8px}
 .bn-dots button{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.4);cursor:pointer}
 .bn-dots button.on{background:var(--gold);width:20px;border-radius:4px}

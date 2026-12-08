@@ -8,19 +8,57 @@
   var h = document.getElementById("heroTitle");
   var s = document.getElementById("heroSub");
   var btn = document.getElementById("heroBtn");
+  var defBtnText = btn ? btn.textContent : "", defBtnHref = btn ? btn.getAttribute("href") : "";
+  var offerEl = document.createElement("div");
+  offerEl.className = "bn-offer";
+  offerEl.style.display = "none";
+  if (s && s.parentNode) s.parentNode.insertBefore(offerEl, s.nextSibling);
   var list = [], idx = 0, timer = null, dotsEl = null, sig = "";
 
   function pick(b, key) {
     return b[key + "_" + lang] || b[key + "_az"] || "";
   }
 
+  function fmt(n) { n = Number(n); return (Math.round(n * 100) % 100 === 0 ? String(Math.round(n)) : n.toFixed(2)) + " AZN"; }
+
+  function applyOffer(b) {
+    var o = b.offer;
+    offerEl.textContent = "";
+    if (!o || typeof o !== "object") { offerEl.style.display = "none"; return; }
+    var name = o.name, oldP = Number(o.old), newP = Number(o.new);
+    var note = o["note_" + lang] || o.note_az || "";
+    var hasOld = o.old !== null && o.old !== undefined && o.old !== "" && isFinite(oldP);
+    var hasNew = o.new !== null && o.new !== undefined && o.new !== "" && isFinite(newP);
+    if (!name && !hasOld && !hasNew && !note) { offerEl.style.display = "none"; return; }
+    function add(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; offerEl.appendChild(e); }
+    if (name) add("span", "bn-name", name);
+    if (hasOld && hasNew && oldP > newP && newP >= 0) {
+      add("s", "bn-old", fmt(oldP));
+      add("b", "bn-new", fmt(newP));
+      add("span", "bn-pct", "-" + Math.round((1 - newP / oldP) * 100) + "%");
+    } else if (hasNew) {
+      add("b", "bn-new", fmt(newP));
+    } else if (hasOld) {
+      add("b", "bn-new", fmt(oldP));
+    }
+    if (note) add("span", "bn-note", note);
+    offerEl.style.display = "";
+  }
+
   function apply(b) {
     if (!b) return;
+    applyOffer(b);
     if (h && pick(b, "title")) h.textContent = pick(b, "title");
     if (s) s.textContent = pick(b, "subtitle");
     if (btn) {
-      if (pick(b, "cta_label")) btn.textContent = pick(b, "cta_label");
-      if (b.cta_url && /^(\/(?!\/)|#|https:\/\/|[a-z0-9_-]+(\.html)?([?#]|$))/i.test(String(b.cta_url).trim())) btn.setAttribute("href", String(b.cta_url).trim());
+      var lbl = pick(b, "cta_label"), url = b.cta_url ? String(b.cta_url).trim() : "";
+      if (!lbl && !url) {
+        btn.style.display = "none";            // düymə yazısı və linki boşdursa, düymə göstərilmir
+      } else {
+        btn.style.display = "";
+        btn.textContent = lbl || defBtnText;
+        btn.setAttribute("href", (url && /^(\/(?!\/)|#|https:\/\/|[a-z0-9_-]+(\.html)?([?#]|$))/i.test(url)) ? url : defBtnHref);
+      }
     }
     if (b.image_url) {
       var u = String(b.image_url).replace(/'/g, "%27");
