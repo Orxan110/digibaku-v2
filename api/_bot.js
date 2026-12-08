@@ -1,6 +1,8 @@
 // DigiBaku avtomatik çat botu: məhsullar, qiymətlər, FAQ və ümumi suallar üçün hazır cavablar.
 // Verilənlər bazasından (admin paneldə yazılanlardan) oxuyur. Yeni məlumat yazmır, uydurmur.
 
+const { KNOWLEDGE } = require("./_knowledge");
+
 const MONTHS = [1, 2, 3, 6, 12];
 const STOP = ["haqqinda", "melumat", "lazimdir", "isteyirem", "istiyirem", "necedir", "nedir", "olarmi", "zehmet", "olmasa",
   "bilmek", "barede", "about", "please", "want", "need", "this", "that", "with", "what", "have", "tell", "меня", "хочу", "нужно", "пожалуйста"];
@@ -169,6 +171,8 @@ async function loadData(pool) {
     const s = await pool.query("select value from site_settings where key = 'general'");
     settings = (s.rows[0] && s.rows[0].value) || {};
   } catch (e) { settings = {}; }
+  // Daxili bilik bazası (api/_knowledge.js): admin FAQ-ı ilə eyni qaydada axtarılır
+  KNOWLEDGE.forEach(function (k) { faqs.push({ question: k.q, answer: k.a, language: "az", product_key: null }); });
   return { products: products, cats: cats, faqs: faqs, settings: settings };
 }
 
