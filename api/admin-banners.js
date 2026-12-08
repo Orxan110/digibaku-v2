@@ -45,7 +45,7 @@ async function inner(req, res) {
     const r = await pool.query(
       `select id, title_az, title_ru, title_en, subtitle_az, subtitle_ru, subtitle_en,
               cta_label_az, cta_label_ru, cta_label_en, cta_url, image_url, sort_order, active
-       from banners order by sort_order, created_at`);
+       from banners order by sort_order, created_at desc`);
     return res.status(200).json({ ok: true, banners: r.rows });
   }
 

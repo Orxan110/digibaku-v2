@@ -26,12 +26,13 @@ module.exports = async function handler(req, res) {
   if (feedKind === "product") return seo.productPage(req, res);
 
   if (req.query && req.query.banners !== undefined) {
+    res.setHeader("Cache-Control", "no-store, max-age=0");
     try {
       const b = await pool.query(
         `select id, title_az, title_ru, title_en, subtitle_az, subtitle_ru, subtitle_en,
                 cta_label_az, cta_label_ru, cta_label_en, cta_url, image_url
          from banners where active = true
-         order by sort_order, created_at limit 5`);
+         order by sort_order, created_at desc limit 5`);
       return res.status(200).json({ ok: true, banners: b.rows });
     } catch (e) {
       console.error("banners:", e);
