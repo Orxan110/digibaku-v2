@@ -29,6 +29,12 @@ select.lang{background:var(--card);color:var(--text);border:1px solid var(--line
 .banner{margin:16px 0;border-radius:var(--r);border:1px solid var(--line);background:linear-gradient(135deg,#1a1a1a,#0a0a0a);padding:32px 24px}
 .banner h1{font-size:clamp(24px,5vw,38px);line-height:1.2;margin-bottom:10px}
 .banner h1 em{color:var(--gold);font-style:normal}
+.banner{position:relative}
+.banner h1,.banner p,.banner .btn{transition:opacity .25s ease}
+.banner.bn-out h1,.banner.bn-out p,.banner.bn-out .btn{opacity:0}
+.bn-dots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:8px}
+.bn-dots button{width:8px;height:8px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.4);cursor:pointer}
+.bn-dots button.on{background:var(--gold);width:20px;border-radius:4px}
 .banner.has-img{background-size:cover;background-position:center;background-repeat:no-repeat;min-height:220px;display:flex;flex-direction:column;justify-content:center}
 .banner.has-img h1,.banner.has-img p{color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .banner p{color:var(--muted);margin-bottom:18px;max-width:560px}
