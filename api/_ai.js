@@ -2,6 +2,8 @@
 // GEMINI_API_KEY və ya ANTHROPIC_API_KEY yoxdursa, yaxud API xəta verərsə null qaytarır; chat.js o zaman _bot.js (qayda əsaslı) cavabına keçir.
 // Məlumat yalnız saytın ictimai məlumatlarından gəlir (aktiv məhsullar, qiymətlər, FAQ, əlaqə). Sifariş və müştəri məlumatı oxunmur.
 
+const { knowledgeBlock } = require("./_knowledge");
+
 const MONTHS = [1, 2, 3, 6, 12];
 const MODEL = process.env.CHAT_MODEL || "claude-haiku-5-5";
 const LANG_NAME = { az: "Azərbaycan dili", ru: "rus dili", en: "ingilis dili" };
@@ -151,6 +153,8 @@ function systemPrompt(ctx, lang, extra) {
     "Sən: Bəli, DigiBaku-nun avtomatik köməkçisiyəm, operatorumuz da yazışmaya qoşulur. Sənə kömək etməyə davam edim: nə axtarırdın?",
     "Müştəri: sifarişim gəlmədi, pulu ödəmişəm",
     "Sən: Bunu eşitdiyimə təəssüf edirəm. Mesajını operatora çatdırdım, tez baxsın deyə WhatsApp-dan da yaza bilərsən: (WhatsApp linki). Arada başqa bir şeydə kömək edə bilərəmmi?",
+    "",
+    knowledgeBlock(),
     "",
     "SAYT HAQQINDA: DigiBaku rəqəmsal xidmət və abunəlik məhsulları satılan onlayn mağazadır. Müştəri sayt, şirkət və ya necə işlədiyi barədə soruşsa, sadə dillə izah et. Sayt bölmələri: Məhsullar (products.html), FAQ (faq.html), Səbət (cart.html), Əlaqə (contact.html), Sifariş və xidmət qaydaları (rules.html), Giriş (login.html). Sifarişlərə baxmaq üçün giriş tələb olunur: sifarişlər orders.html, profil profile.html səhifəsindədir.",
     "",
