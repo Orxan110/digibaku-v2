@@ -55,6 +55,7 @@ const TX = {
     delivery: "Sifarişiniz təsdiqləndikdən sonra hazırlanır. Dəqiq müddəti operator sifariş zamanı bildirəcək.",
     contactHead: "Əlaqə:", hours: "İş saatları", wa: "WhatsApp",
     fallback: "Sualınızı tam başa düşə bilmədim, amma buradayam 🙂 Məhsullar, qiymətlər, sifariş və ya sayt haqqında soruşa bilərsiniz. Və ya sadəcə söhbət edə bilərik.",
+    budgetHead: "Büdcənizə uyğun variantlar:", budgetNone: "Bu büdcəyə tam sığan variant yoxdur, amma ən sərfəli seçimlər bunlardır:", budgetAsk: "Hansı daha çox maraqlıdır? İstifadə məqsədinizi yazsanız, ən uyğununu seçməyə kömək edim 🙂",
     faqFrom: "Cavab:"
   },
   ru: {
@@ -76,6 +77,7 @@ const TX = {
     delivery: "Заказ готовится после подтверждения. Точный срок сообщит оператор при оформлении.",
     contactHead: "Контакты:", hours: "Время работы", wa: "WhatsApp",
     fallback: "Не совсем поняла вопрос, но я на связи 🙂 Спросите о товарах, ценах, заказе или о сайте. Или просто поговорим.",
+    budgetHead: "Подходящие под ваш бюджет варианты:", budgetNone: "Точно под этот бюджет вариантов нет, но вот самые выгодные:", budgetAsk: "Что вам интереснее? Напишите, для чего нужен сервис, и я помогу выбрать 🙂",
     faqFrom: "Ответ:"
   },
   en: {
@@ -97,6 +99,7 @@ const TX = {
     delivery: "Your order is prepared after confirmation. The operator will tell you the exact time when you order.",
     contactHead: "Contact:", hours: "Working hours", wa: "WhatsApp",
     fallback: "I didn't quite get that, but I'm here 🙂 Ask about products, prices, ordering or the site. Or we can just chat.",
+    budgetHead: "Options that fit your budget:", budgetNone: "Nothing fits this budget exactly, but these are the best-value options:", budgetAsk: "Which one interests you more? Tell me what you need it for and I will help you pick 🙂",
     faqFrom: "Answer:"
   }
 };
@@ -233,6 +236,34 @@ function searchByText(n, products, cats) {
   return res.filter(function (x) { return x.s === top; }).slice(0, 4).map(function (x) { return x.p; });
 }
 
+
+// Müştərinin mesajından büdcəni tapır (məs: "20 manat", "1manatim var", "büdcəm 15")
+function parseBudget(text) {
+  const t = String(text || "").toLowerCase().replace(",", ".");
+  const m = /(\d+(?:\.\d+)?)\s*(?:azn|manat|man\b|₼|руб|usd|\$)/.exec(t) ||
+            /(?:büdcə|budce|budget|бюджет|qədər|qeder|maksimum|max|до)\D{0,12}(\d+(?:\.\d+)?)/.exec(t);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n > 0 && n < 5000 ? n : null;
+}
+
+function budgetReply(budget, products, lang, t) {
+  const fit = [];
+  products.forEach(function (p) {
+    const ok = p.prices.filter(function (x) { return x.price <= budget; });
+    if (ok.length) fit.push({ p: p, best: ok.reduce(function (a, b) { return b.months > a.months ? b : a; }) });
+  });
+  fit.sort(function (a, b) { return b.best.months - a.best.months; });
+  let out;
+  if (fit.length) {
+    out = productList(fit.slice(0, 4).map(function (x) { return x.p; }), lang, t, t.budgetHead);
+  } else {
+    const cheap = products.slice().sort(function (a, b) { return minPrice(a).price - minPrice(b).price; }).slice(0, 3);
+    out = productList(cheap, lang, t, t.budgetNone);
+  }
+  return out + "\n\n" + t.budgetAsk;
+}
+
 async function reply(pool, text, langIn) {
   const lang = TX[langIn] ? langIn : "az";
   const t = TX[lang];
@@ -263,6 +294,10 @@ async function reply(pool, text, langIn) {
     return out;
   }
   if (found.length > 1) return productList(found, lang, t, t.several);
+
+  // 3a) Büdcə yazıbsa: ona uyğun məhsullar
+  const budget = parseBudget(text);
+  if (budget && products.length) return budgetReply(budget, products, lang, t);
 
   // 3b) Botun kim olduğu, sayt haqqında və kömək (məhsul adı yoxdursa)
   if (words.length <= 8 && has(n, KW.identity)) return t.identity;
