@@ -1,3 +1,5 @@
+/* Dil: standart AZ. Yalnız istifadəçi özü seçəndə RU/EN saxlanır (köhnə təsadüfi "en" bir dəfə sıfırlanır). */
+(function(){try{if(localStorage.getItem("digibaku_lang_set")!=="1"){localStorage.setItem("digibaku_lang","az");localStorage.setItem("digibaku_lang_set","1");}}catch(e){}})();
 /* DigiBaku — ümumi header, naviqasiya, səbət, üzən düymələr, RU/EN tərcümə, sayt parametrləri, SEO, şəkil xətası qoruması. */
 /* DigiBaku — balans anbarı: balans, tarixçə və keşbek qaydaları localStorage-da saxlanır.
    Səhifə yenilənəndə hamısı DƏRHAL göstərilir (gözləmə yoxdur), server cavabı arxa planda yeniləyir. */
@@ -411,7 +413,7 @@
   if(!T[lang]) lang="az";
   window.DB = {
     lang: lang, settings: {}, t: function(k){return (T[lang][k]||T.az[k]||k);},
-    setLang: function(l){ if(T[l]){ localStorage.setItem("digibaku_lang",l); location.reload(); } },
+    setLang: function(l){ if(T[l]){ localStorage.setItem("digibaku_lang",l); localStorage.setItem("digibaku_lang_set","1"); location.reload(); } },
     // Sayt parametri: cari dil üçün (city -> city_ru), yoxdursa AZ, yoxdursa birbaşa açar
     sv: function(key){
       var s = this.settings || {};
