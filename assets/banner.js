@@ -11,10 +11,13 @@
   var defBtnText = btn ? btn.textContent : "", defBtnHref = btn ? btn.getAttribute("href") : "";
   var mediaEl = document.createElement("a");
   mediaEl.className = "bn-media";
-  box.insertBefore(mediaEl, box.firstChild);
+  var stageEl = document.createElement("div");
+  stageEl.className = "bn-stage";
+  stageEl.appendChild(mediaEl);
+  box.insertBefore(stageEl, box.firstChild);
   var countEl = document.createElement("span");
   countEl.className = "bn-count";
-  box.appendChild(countEl);
+  stageEl.appendChild(countEl);
   var list = [], idx = 0, timer = null, dotsEl = null, sig = "";
 
   function pick(b, key) {
@@ -95,7 +98,7 @@
       d.onclick = function () { show(i); start(); };
       dotsEl.appendChild(d);
     });
-    box.appendChild(dotsEl);
+    stageEl.appendChild(dotsEl);
   }
 
   function preload() {
