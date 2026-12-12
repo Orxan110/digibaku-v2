@@ -20,6 +20,16 @@
   stageEl.appendChild(countEl);
   var list = [], idx = 0, timer = null, dotsEl = null, sig = "";
 
+  // Yüklənmiş şəkilləri kiçildən URL (server /api/products?img=ID&w=...); kənar linklərə toxunulmur
+  var RS_RE = /^\/(?:api\/products\?img=|img\/)[a-f0-9]{32}$/;
+  function rs(u, w) { return RS_RE.test(u) ? u + (u.indexOf("?") > -1 ? "&" : "?") + "w=" + w : u; }
+  function setSet(el, u, sizes) {
+    if (!RS_RE.test(u)) return;
+    el.srcset = rs(u, 640) + " 640w, " + rs(u, 960) + " 960w, " + rs(u, 1200) + " 1200w";
+    el.sizes = sizes;
+  }
+  function isMob() { try { return window.matchMedia("(max-width:640px)").matches; } catch (e) { return false; } }
+
   function pick(b, key) {
     return b[key + "_" + lang] || b[key + "_az"] || "";
   }
@@ -46,11 +56,14 @@
       if (b.image_mobile_url) {
         var src = document.createElement("source");
         src.media = "(max-width:640px)";
-        src.srcset = b.image_mobile_url;
+        src.srcset = RS_RE.test(b.image_mobile_url) ? (rs(b.image_mobile_url, 640) + " 640w, " + rs(b.image_mobile_url, 960) + " 960w, " + rs(b.image_mobile_url, 1200) + " 1200w") : b.image_mobile_url;
+        src.sizes = "100vw";
         pic.appendChild(src);
       }
       var im = document.createElement("img");
-      im.src = b.image_url;
+      im.src = RS_RE.test(b.image_url) ? rs(b.image_url, 960) : b.image_url;
+      setSet(im, b.image_url, "(min-width:1100px) 1068px, 100vw");
+      if (idx === 0) im.setAttribute("fetchpriority", "high");
       im.alt = pick(b, "title");
       im.decoding = "async";
       pic.appendChild(im);
@@ -102,7 +115,20 @@
   }
 
   function preload() {
-    list.forEach(function (b) { if (b.image_url) { var im = new Image(); im.src = b.image_url; } if (b.image_mobile_url) { var m = new Image(); m.src = b.image_mobile_url; } });
+    // Yalnız bu cihaza uyğun şəkil və yalnız səhifə yükləndikdən sonra (ilk banner ilə yarışmasın)
+    var run = function () {
+      var mob = isMob();
+      list.forEach(function (b, i) {
+        if (i === 0) return;
+        var u = (mob && b.image_mobile_url) || b.image_url;
+        if (!u) return;
+        var im = new Image();
+        setSet(im, u, mob && b.image_mobile_url ? "100vw" : "(min-width:1100px) 1068px, 100vw");
+        im.src = RS_RE.test(u) ? rs(u, 960) : u;
+      });
+    };
+    if (document.readyState === "complete") setTimeout(run, 800);
+    else window.addEventListener("load", function () { setTimeout(run, 800); });
   }
 
   function setList(arr, instant) {

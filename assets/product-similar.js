@@ -37,6 +37,13 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  // Yüklənmiş şəkilləri tələb olunan eninə kiçildən URL (server /api/products?img=ID&w=...)
+  var RS_RE = /^\/(?:api\/products\?img=|img\/)[a-f0-9]{32}$/;
+  function rs(u, w) { return RS_RE.test(u) ? u + (u.indexOf("?") > -1 ? "&" : "?") + "w=" + w : u; }
+  function imgAttrs(u, sizes) {
+    if (!RS_RE.test(u)) return 'src="' + esc(u) + '"';
+    return 'src="' + esc(rs(u, 480)) + '" srcset="' + esc(rs(u, 320)) + " 320w, " + esc(rs(u, 480)) + " 480w, " + esc(rs(u, 640)) + ' 640w" sizes="' + sizes + '"';
+  }
   function nameOf(p) { return (p.name && (p.name[lang] || p.name.az)) || ""; }
 
   function render(data) {
@@ -55,7 +62,7 @@
       var hasSale = prices.some(function (x) { return x.old; });
       var months = prices.map(function (x) { return x.months; }).join(" · ");
       var img = p.image_url
-        ? '<img src="' + esc(p.image_url) + '" alt="' + esc(nameOf(p)) + '" width="400" height="400" loading="lazy" decoding="async" data-img>'
+        ? '<img ' + imgAttrs(p.image_url, "(min-width:900px) 250px, 46vw") + ' alt="' + esc(nameOf(p)) + '" width="400" height="400" loading="lazy" decoding="async" data-img>'
         : esc(nameOf(p));
       var priceHtml = '<div class="pprice"><small>' + esc(t.from) + "</small>" +
         (best.old ? '<span class="pold">' + best.old.toFixed(2) + "</span>" : "") + best.price.toFixed(2) + " AZN</div>";
