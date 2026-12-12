@@ -68,7 +68,7 @@
     ".pbtn{margin:12px 4px 4px;display:block;text-align:center;border:1px solid var(--line);background:var(--card2);border-radius:12px;padding:10px;font-size:14px}" +
     ".sk{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px}" +
     ".sk i{display:block;border-radius:12px;background:linear-gradient(90deg,#1a1a1a 25%,#262626 50%,#1a1a1a 75%);background-size:200% 100%;animation:skm 1.2s infinite}" +
-    ".sk i.a{aspect-ratio:1/1}.sk i.b{height:14px;margin-top:12px;width:80%}.sk i.c{height:14px;margin-top:8px;width:50%}" +
+    ".sk i.a{aspect-ratio:1/1}" +
     "@keyframes skm{from{background-position:200% 0}to{background-position:-200% 0}}";
   var st = document.createElement("style");
   st.textContent = css;
@@ -140,7 +140,7 @@
     if (!g) return;
     g.className = "pgrid";
     g.innerHTML = new Array(8).join("|").split("|").map(function () {
-      return '<div class="sk"><i class="a"></i><i class="b"></i><i class="c"></i></div>';
+      return '<div class="sk"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="e"></i></div>';
     }).join("");
   }
 
