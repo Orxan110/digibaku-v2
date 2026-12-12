@@ -26,6 +26,24 @@
       '<input data-f="' + key + '" value="' + esc(v || "") + '" style="' + INP + ';margin-bottom:8px">';
   }
 
+  // Məhsul səhifəsi: təqdimat müddəti + istifadə və qaytarma şərtləri
+  function termsArea(key, label, v) {
+    return '<label class="muted" style="font-size:12px">' + esc(label) + '</label>' +
+      '<textarea data-f="' + key + '" rows="6" style="width:100%;' + INP + ';margin-bottom:8px;resize:vertical">' + esc(v || "") + "</textarea>";
+  }
+  function infoBlock(s) {
+    return '<div class="card-box" style="margin-bottom:12px"><b>Məhsul səhifəsi: təqdimat müddəti və şərtlər</b>' +
+      '<p class="muted" style="font-size:12px;margin:4px 0 10px">Təqdimat müddəti boş qalsa saytda «5–30 dəqiqə» görünür. ' +
+      '«İstifadə və qaytarma şərtləri» boş qalsa, həmin link «Sifariş və xidmət qaydaları» səhifəsinə aparır.</p>' +
+      field("delivery_time_az", "Təqdimat müddəti (AZ) — məs: 5–30 dəqiqə", s.delivery_time_az) +
+      field("delivery_time_ru", "Təqdimat müddəti (RU)", s.delivery_time_ru) +
+      field("delivery_time_en", "Təqdimat müddəti (EN)", s.delivery_time_en) +
+      termsArea("usage_terms_az", "İstifadə və qaytarma şərtləri (AZ)", s.usage_terms_az) +
+      termsArea("usage_terms_ru", "İstifadə və qaytarma şərtləri (RU)", s.usage_terms_ru) +
+      termsArea("usage_terms_en", "İstifadə və qaytarma şərtləri (EN)", s.usage_terms_en) +
+      "</div>";
+  }
+
   var COLOR_DEF = "#d4af37";
   var COLOR_DEFS = { color_gold: "#d4af37", color_sale: "#d4af37", color_chat: "#3b63e0", color_wa: "#66cc77", color_bg: "#000000", color_card: "#111111" };
   var HINTS = { color_gold: "Standart (sarı)", color_sale: "Əsas rənglə eyni", color_chat: "Standart (mavi)", color_wa: "Standart (yaşıl)", color_bg: "Standart (qara)", color_card: "Standart (fona uyğun)" };
@@ -228,6 +246,7 @@
         g.fields.map(function (f) { return field(f[0], f[1], s[f[0]]); }).join("") +
         "</div></div>";
     });
+    html += infoBlock(s);
     html += colorBlock(s);
     html += fxBlock(s);
     html += '<button class="btn gold" data-ssave="1" style="width:100%;margin-bottom:20px">Yadda saxla</button>';
@@ -252,6 +271,7 @@
     out.chat_icon = icons.chat;
     out.wa_icon = icons.wa;
     ["fx_type", "fx_level", "fx_from", "fx_to"].forEach(function (k) { out[k] = val(list, k); });
+    ["delivery_time_az", "delivery_time_ru", "delivery_time_en", "usage_terms_az", "usage_terms_ru", "usage_terms_en"].forEach(function (k) { out[k] = val(list, k); });
     return out;
   }
 

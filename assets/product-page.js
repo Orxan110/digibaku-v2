@@ -21,7 +21,10 @@
       waPrice: "Qiymət", waName: "Ad", waPhone: "Nömrə", stickyTo: "Ümumi", noWa: "WhatsApp nömrəsi hələ təyin olunmayıb.",
       addCart: "Səbətə at", added: "Səbətə əlavə olundu", goCart: "Səbətə keç",
       siteOrder: "Sayt üzərindən sifariş ver", cpLbl: "Promo kod", cpPh: "Məs: YENI10", cpBtn: "Tətbiq et", cpClear: "Kuponu ləğv et",
-      cpDisc: "Endirim", cpPay: "Ödəniləcək", cpEmpty: "Promo kodu daxil edin.", cpLogin: "Kuponu tətbiq etmək üçün daxil olun.", cpBad: "Kupon etibarsızdır.", cpOk: "Kupon tətbiq olundu", fail: "Sifariş yaradılmadı." },
+      cpDisc: "Endirim", cpPay: "Ödəniləcək", cpEmpty: "Promo kodu daxil edin.", cpLogin: "Kuponu tətbiq etmək üçün daxil olun.", cpBad: "Kupon etibarsızdır.", cpOk: "Kupon tətbiq olundu", fail: "Sifariş yaradılmadı.",
+      notify: "Sifariş statusu, rəy və abunəliyin yenilənmə xatırlatmalarını WhatsApp ilə almağa razıyam.", waNotify: "WhatsApp ilə yenilənmə xatırlatmaları: razıyam",
+      dLbl: "Təqdimat müddəti", dDef: "5–30 dəqiqə", sLbl: "Sifarişdən sonra dəstək", sVal: "WhatsApp", sWa: "Salam, sifarişimlə bağlı yazıram.", aLbl: "Sifariş aktivdir",
+      terms: "İstifadə və qaytarma şərtləri", close: "Bağla" },
     ru: { back: "← Назад к товарам", notFound: "Товар не найден.", loadErr: "Не удалось загрузить товар.",
       plans: "Выберите срок", month: "мес.", nameLbl: "Ваше имя", namePh: "Имя и фамилия",
       phoneLbl: "Ваш номер WhatsApp", phonePh: "+994 50 000 00 00", orderBtn: "Заказать в WhatsApp",
@@ -30,7 +33,10 @@
       waPrice: "Цена", waName: "Имя", waPhone: "Номер", stickyTo: "Итого", noWa: "Номер WhatsApp ещё не задан.",
       addCart: "В корзину", added: "Добавлено в корзину", goCart: "Перейти в корзину",
       siteOrder: "Заказать через сайт", cpLbl: "Промокод", cpPh: "Напр: YENI10", cpBtn: "Применить", cpClear: "Убрать купон",
-      cpDisc: "Скидка", cpPay: "К оплате", cpEmpty: "Введите промокод.", cpLogin: "Войдите, чтобы применить купон.", cpBad: "Промокод недействителен.", cpOk: "Купон применён", fail: "Не удалось оформить заказ." },
+      cpDisc: "Скидка", cpPay: "К оплате", cpEmpty: "Введите промокод.", cpLogin: "Войдите, чтобы применить купон.", cpBad: "Промокод недействителен.", cpOk: "Купон применён", fail: "Не удалось оформить заказ.",
+      notify: "Согласен получать через WhatsApp статус заказа, запросы отзыва и напоминания о продлении подписки.", waNotify: "Напоминания в WhatsApp: согласен",
+      dLbl: "Срок выдачи", dDef: "5–30 минут", sLbl: "Поддержка после заказа", sVal: "WhatsApp", sWa: "Здравствуйте, пишу по поводу заказа.", aLbl: "Заказ активен",
+      terms: "Условия использования и возврата", close: "Закрыть" },
     en: { back: "← Back to products", notFound: "Product not found.", loadErr: "Product could not be loaded.",
       plans: "Choose duration", month: "mo", nameLbl: "Your name", namePh: "Full name",
       phoneLbl: "Your WhatsApp number", phonePh: "+994 50 000 00 00", orderBtn: "Order via WhatsApp",
@@ -39,13 +45,16 @@
       waPrice: "Price", waName: "Name", waPhone: "Number", stickyTo: "Total", noWa: "WhatsApp number is not set yet.",
       addCart: "Add to cart", added: "Added to cart", goCart: "Go to cart",
       siteOrder: "Order through website", cpLbl: "Promo code", cpPh: "e.g. YENI10", cpBtn: "Apply", cpClear: "Remove coupon",
-      cpDisc: "Discount", cpPay: "To pay", cpEmpty: "Enter a promo code.", cpLogin: "Log in to apply a coupon.", cpBad: "Invalid coupon.", cpOk: "Coupon applied", fail: "Order could not be created." }
+      cpDisc: "Discount", cpPay: "To pay", cpEmpty: "Enter a promo code.", cpLogin: "Log in to apply a coupon.", cpBad: "Invalid coupon.", cpOk: "Coupon applied", fail: "Order could not be created.",
+      notify: "I agree to receive order status, review and subscription renewal reminders via WhatsApp.", waNotify: "WhatsApp renewal reminders: agreed",
+      dLbl: "Delivery time", dDef: "5–30 minutes", sLbl: "Support after order", sVal: "WhatsApp", sWa: "Hello, I am writing about my order.", aLbl: "Order is active",
+      terms: "Usage and return terms", close: "Close" }
   };
 
   var lang = (window.DB && DB.lang) || "az";
   var t = TX[lang] || TX.az;
   var slug = new URLSearchParams(location.search).get("slug") || "";
-  var state = { product: null, months: null, name: "", phone: "", couponCode: "", coupon: null, cpErr: "" };
+  var state = { product: null, months: null, name: "", phone: "", couponCode: "", coupon: null, cpErr: "", notify: false };
 
   var css = ".pd-grid{display:grid;gap:18px;margin:18px 0}" +
     "@media(min-width:900px){.pd-grid{grid-template-columns:1fr 1fr;align-items:start}}" +
@@ -83,6 +92,21 @@
     ".pd-gap{height:10px}" +
     ".cp-row{display:flex;gap:8px}.cp-row input{flex:1;min-width:0;text-transform:uppercase}" +
     ".cp-info{font-size:14px;color:#86efac;margin:6px 0 0}" +
+    ".notify{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--muted);margin:4px 0 14px;cursor:pointer;line-height:1.45}" +
+    ".notify input{width:22px;height:22px;flex:0 0 auto;margin-top:1px;accent-color:var(--gold);cursor:pointer}" +
+    ".pd-info{display:grid;gap:10px;margin:8px 0 6px;max-width:520px}" +
+    "@media(min-width:900px){.pd-info{max-width:none;grid-template-columns:repeat(3,1fr)}}" +
+    ".pd-ic{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}" +
+    ".pd-ic .l{font-size:13px;color:var(--muted);margin-bottom:6px}" +
+    ".pd-ic .v{font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px}" +
+    ".pd-ic a.v{color:var(--text);text-decoration:none}" +
+    ".pd-dot{width:12px;height:12px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.22);flex:0 0 auto}" +
+    ".pd-terms{display:inline-block;margin:6px 0 0;color:var(--gold);text-decoration:underline;font-size:15px;cursor:pointer;background:none;border:0;padding:0}" +
+    ".pd-modal{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px}" +
+    ".pd-modal-in{background:var(--card);border:1px solid var(--line);border-radius:18px;max-width:560px;width:100%;max-height:80vh;overflow:auto;padding:20px}" +
+    ".pd-modal-in h3{font-size:18px;margin-bottom:12px}" +
+    ".pd-modal-in .tx{white-space:pre-line;line-height:1.6;color:var(--text);font-size:15px}" +
+    ".pd-modal-in .btn{margin-top:16px;width:100%}" +
     ".fabs{z-index:70!important}";
   var st = document.createElement("style");
   st.textContent = css;
@@ -118,7 +142,8 @@
       t.waPrice + ": " + cur.price.toFixed(2) + " AZN",
       state.coupon ? (t.cpDisc + " (" + state.coupon.code + "): −" + state.coupon.discount.toFixed(2) + " AZN\n" + t.cpPay + ": " + state.coupon.total.toFixed(2) + " AZN") : null,
       t.waName + ": " + state.name.trim(),
-      t.waPhone + ": " + state.phone.trim()
+      t.waPhone + ": " + state.phone.trim(),
+      state.notify ? t.waNotify : null
     ].filter(function (x) { return x !== null; }).join("\n");
   }
 
@@ -225,6 +250,42 @@
     tag.textContent = JSON.stringify(ld);
   }
 
+  // ---- Təqdimat müddəti / dəstək / status kartları + şərtlər ----
+  function setting(key) { return (window.DB && DB.sv) ? String(DB.sv(key) || "").trim() : ""; }
+  function infoHtml() {
+    var wa = (window.DB && DB.waLink) ? DB.waLink(t.sWa) : "#";
+    var del = setting("delivery_time") || t.dDef;
+    var terms = setting("usage_terms");
+    return '<div class="pd-ic"><div class="l">' + esc(t.dLbl) + '</div><div class="v">' + esc(del) + "</div></div>" +
+      '<div class="pd-ic"><div class="l">' + esc(t.sLbl) + "</div>" +
+        (wa !== "#" ? '<a class="v" href="' + esc(wa) + '" target="_blank" rel="noopener">' + esc(t.sVal) + "</a>" : '<div class="v">' + esc(t.sVal) + "</div>") + "</div>" +
+      '<div class="pd-ic"><div class="l">' + esc(t.aLbl) + '</div><div class="v"><span class="pd-dot"></span></div></div>' +
+      '<div style="grid-column:1/-1">' +
+        (terms ? '<button type="button" class="pd-terms" id="pdTerms">' + esc(t.terms) + "</button>"
+               : '<a class="pd-terms" href="rules.html">' + esc(t.terms) + "</a>") + "</div>";
+  }
+  function openTerms() {
+    var txt = setting("usage_terms");
+    if (!txt) return;
+    var m = document.createElement("div");
+    m.className = "pd-modal";
+    m.innerHTML = '<div class="pd-modal-in"><h3>' + esc(t.terms) + '</h3><div class="tx">' + esc(txt) + '</div><button type="button" class="btn gold">' + esc(t.close) + "</button></div>";
+    function close() { if (m.parentNode) m.parentNode.removeChild(m); }
+    m.addEventListener("click", function (e) { if (e.target === m || e.target.tagName === "BUTTON") close(); });
+    document.body.appendChild(m);
+  }
+  var infoSig = "";
+  function paintInfo(force) {
+    var el = document.getElementById("pdInfo");
+    if (!el) { infoSig = ""; return; }
+    var h = infoHtml();
+    if (!force && h === infoSig) return;
+    infoSig = h;
+    el.innerHTML = h;
+    var tb = document.getElementById("pdTerms");
+    if (tb) tb.onclick = openTerms;
+  }
+
   function draw() {
     var p = state.product;
     var cur = pick(p, state.months);
@@ -257,6 +318,7 @@
               '<button type="button" class="btn" id="cpBtn">' + esc(t.cpBtn) + '</button></div>' +
               (state.coupon ? '<div class="cp-info">✓ ' + esc(t.cpOk) + ' (' + esc(state.coupon.code) + '): −' + state.coupon.discount.toFixed(2) + ' AZN · ' + esc(t.cpPay) + ': <b>' + state.coupon.total.toFixed(2) + ' AZN</b> <a href="#" id="cpClear" style="color:var(--gold);margin-left:6px">' + esc(t.cpClear) + '</a></div>' : '') +
               '<div class="err-txt" id="cpErr" style="margin:6px 0 0">' + esc(state.cpErr) + '</div></div>' +
+            '<label class="notify"><input type="checkbox" id="fNotify"' + (state.notify ? " checked" : "") + '><span>' + esc(t.notify) + "</span></label>" +
             '<div class="err-txt" id="orderErr"></div>' +
             '<button type="button" class="btn btn-out btn-block" id="addCartBtn">🛒 ' + esc(t.addCart) + "</button>" +
             '<div class="pd-gap"></div>' +
@@ -266,7 +328,8 @@
             '<div class="cart-msg" id="cartMsg"></div>' +
           "</div>" +
         "</div>" +
-      "</div>";
+      "</div>" +
+      '<div class="pd-info" id="pdInfo"></div>';
 
     box.querySelectorAll("img[data-img]").forEach(function (im) {
       im.addEventListener("error", function () { im.replaceWith(document.createTextNode(im.alt)); });
@@ -276,6 +339,8 @@
     });
     document.getElementById("fName").oninput = function (e) { state.name = e.target.value; };
     document.getElementById("fPhone").oninput = function (e) { state.phone = e.target.value; };
+    document.getElementById("fNotify").onchange = function (e) { state.notify = !!e.target.checked; };
+    paintInfo(true);
     document.getElementById("orderBtn").onclick = orderViaWhatsApp;
     document.getElementById("addCartBtn").onclick = addToCart;
     document.getElementById("siteOrderBtn").onclick = orderViaSite;
@@ -355,7 +420,7 @@
     var h = b.getBoundingClientRect().height || 0;
     fabs.style.setProperty("bottom", "calc(" + (base + h + 14) + "px + env(safe-area-inset-bottom))", "important");
   }
-  setInterval(placeFabs, 300);
+  setInterval(function () { placeFabs(); paintInfo(false); }, 300);
   window.addEventListener("resize", placeFabs);
 
   init();
