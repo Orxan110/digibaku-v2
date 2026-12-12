@@ -10,7 +10,8 @@
     }
   });
 
-  if (box) box.innerHTML = '<div class="empty">Məhsul yüklənir...</div>';
+  // Server tərəfdən hazır məzmun (robotlar üçün) varsa, "yüklənir" yazısı ilə əvəz edilmir
+  if (box && !box.firstElementChild) box.innerHTML = '<div class="empty">Məhsul yüklənir...</div>';
 
   var TX = {
     az: { back: "← Məhsullara qayıt", notFound: "Məhsul tapılmadı.", loadErr: "Məhsul yüklənmədi.",
@@ -117,6 +118,9 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  // Ağır statik PNG-lər üçün yüngül WEBP variantı (assets/img/*.webp) mövcuddur
+  var STATIC_PNG = /^(?:https?:\/\/(?:www\.)?digibaku\.com)?\/?assets\/img\/(?:amazon|avast|duolingo|grammarly|hbomax)\.png(?=\?|$)/i;
+  function stat(u) { return typeof u === "string" && STATIC_PNG.test(u) ? u.replace(/\.png(?=\?|$)/i, ".webp") : u; }
   function nameOf(p) { return (p.name && (p.name[lang] || p.name.az)) || ""; }
   function sorted(p) { return p.prices.slice().sort(function (a, b) { return a.months - b.months; }); }
   function pick(p, months) {
@@ -291,7 +295,7 @@
     var cur = pick(p, state.months);
     var name = nameOf(p);
     var img = p.image_url
-      ? '<img src="' + esc(p.image_url) + '" alt="' + esc(name) + '" width="460" height="460" decoding="async" data-img>'
+      ? '<img src="' + esc(stat(p.image_url)) + '" alt="' + esc(name) + '" width="460" height="460" decoding="async" data-img>'
       : esc(t.noImg);
 
     var plans = sorted(p).map(function (x) {
