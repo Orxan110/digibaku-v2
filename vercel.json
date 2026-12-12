@@ -28,6 +28,26 @@
     {
       "source": "/product.html",
       "destination": "/api/settings?feed=product"
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Googlebot|bingbot|GPTBot|ChatGPT|OAI-SearchBot|ClaudeBot|Claude|anthropic|PerplexityBot|Perplexity|Applebot|DuckDuckBot|YandexBot|facebookexternalhit|Twitterbot|bot|Bot|crawler|Crawler|spider|Spider).*" }],
+      "destination": "/api/settings?feed=home"
+    },
+    {
+      "source": "/index.html",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Googlebot|bingbot|GPTBot|ChatGPT|OAI-SearchBot|ClaudeBot|Claude|anthropic|PerplexityBot|Perplexity|Applebot|DuckDuckBot|YandexBot|facebookexternalhit|Twitterbot|bot|Bot|crawler|Crawler|spider|Spider).*" }],
+      "destination": "/api/settings?feed=home"
+    },
+    {
+      "source": "/products",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Googlebot|bingbot|GPTBot|ChatGPT|OAI-SearchBot|ClaudeBot|Claude|anthropic|PerplexityBot|Perplexity|Applebot|DuckDuckBot|YandexBot|facebookexternalhit|Twitterbot|bot|Bot|crawler|Crawler|spider|Spider).*" }],
+      "destination": "/api/settings?feed=products"
+    },
+    {
+      "source": "/products.html",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Googlebot|bingbot|GPTBot|ChatGPT|OAI-SearchBot|ClaudeBot|Claude|anthropic|PerplexityBot|Perplexity|Applebot|DuckDuckBot|YandexBot|facebookexternalhit|Twitterbot|bot|Bot|crawler|Crawler|spider|Spider).*" }],
+      "destination": "/api/settings?feed=products"
     }
   ],
   "headers": [
@@ -150,7 +170,7 @@
   ],
   "functions": {
     "api/settings.js": {
-      "includeFiles": "api/_product.tpl.html"
+      "includeFiles": "{api/_product.tpl.html,index.html,products.html}"
     }
   }
 }
