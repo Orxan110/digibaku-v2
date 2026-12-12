@@ -251,4 +251,79 @@ async function productPage(req, res) {
   return res.status(200).send(renderHtml(head, body));
 }
 
-module.exports = { robots, sitemap, productPage, origin };
+
+// ---------------- Ana səhifə / Məhsullar siyahısı (botlar üçün server tərəfdən məhsul siyahısı) ----------------
+// JS işləməyən robotlar (ChatGPT, Claude, Perplexity və s.) "Yüklənir..." əvəzinə real məhsulları görür.
+const STATIC_PNG = /^(?:https?:\/\/(?:www\.)?digibaku\.com)?\/?assets\/img\/(?:amazon|avast|duolingo|grammarly|hbomax)\.png(?=\?|$)/i;
+function cardImg(u) {
+  u = String(u || "");
+  if (!u) return "";
+  if (STATIC_PNG.test(u)) u = u.replace(/\.png(?=\?|$)/i, ".webp");
+  if (/^\/api\/products\?img=[a-f0-9]{32}$/.test(u)) u += "&w=480";
+  else if (/^\/img\/[a-f0-9]{32}$/.test(u)) u += "?w=480";
+  return u;
+}
+function readSiteFile(file) {
+  const cands = [path.join(__dirname, "..", file), path.join(process.cwd(), file)];
+  for (let i = 0; i < cands.length; i++) {
+    try { return fs.readFileSync(cands[i], "utf8"); } catch (e) {}
+  }
+  return null;
+}
+async function listPage(req, res, file) {
+  const html0 = readSiteFile(file);
+  if (html0 === null) {
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(500).send("Server xətası.");
+  }
+  let html = html0;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=600");
+  try {
+    const o = origin(req);
+    const r = await pool.query(
+      `select coalesce(p.slug, p.product_key) as slug, p.name_az, p.name_en, p.image_url,
+              pp.price_1_month, pp.price_2_month, pp.price_3_month, pp.price_6_month, pp.price_12_month,
+              pp.sale_1_price, pp.sale_2_price, pp.sale_3_price, pp.sale_6_price, pp.sale_12_price,
+              pp.sale_1_active, pp.sale_2_active, pp.sale_3_active, pp.sale_6_active, pp.sale_12_active
+       from site_products p join product_prices pp on pp.product_key = p.product_key
+       where p.active = true and ${HAS_PRICE}
+       order by p.sort_order, p.name_az`);
+    const items = [];
+    const cards = r.rows.map(function (row, idx) {
+      const prices = [];
+      MONTHS.forEach(function (m) {
+        const base = Number(row["price_" + m + "_month"]);
+        const sale = Number(row["sale_" + m + "_price"]);
+        const on = row["sale_" + m + "_active"] === true && sale > 0 && base > 0 && sale < base;
+        if (on) prices.push({ months: m, price: sale, old: base });
+        else if (base > 0) prices.push({ months: m, price: base, old: null });
+      });
+      if (!prices.length || !row.slug) return "";
+      const best = prices.reduce(function (a, b) { return b.price < a.price ? b : a; }, prices[0]);
+      const name = row.name_az || row.name_en || row.slug;
+      const href = "/product?slug=" + encodeURIComponent(row.slug);
+      const img = cardImg(row.image_url);
+      items.push({ "@type": "ListItem", position: items.length + 1, url: o + href, name: name });
+      return '<a class="pcard" href="' + esc(href) + '">' +
+        '<div class="pimg">' + (img ? '<img src="' + esc(img) + '" alt="' + esc(name) + '" width="400" height="400" decoding="async"' + (idx < 4 ? "" : ' loading="lazy"') + ">" : esc(name)) + "</div>" +
+        '<div class="pname">' + esc(name) + "</div>" +
+        '<div class="pmeta">' + prices.map(function (x) { return x.months; }).join(" · ") + " ay</div>" +
+        '<div class="pprice"><small>başlanğıc</small>' + (best.old ? '<span class="pold">' + best.old.toFixed(2) + "</span>" : "") + best.price.toFixed(2) + " AZN</div>" +
+        '<span class="pbtn">Ətraflı bax</span></a>';
+    }).join("");
+    const re = /<div class="grid" id="productGrid">\s*<div class="empty"[^>]*>(?:(?!<\/div>)[\s\S])*<\/div>/;
+    if (cards && re.test(html)) {
+      html = html.replace(re, function () { return '<div class="pgrid" id="productGrid">' + cards; });
+      if (items.length) {
+        const list = ld({ "@context": "https://schema.org", "@type": "ItemList", itemListElement: items });
+        html = html.replace("</head>", function () { return list + "</head>"; });
+      }
+    }
+  } catch (e) {
+    console.error("listPage:", e);
+  }
+  return res.status(200).send(html);
+}
+
+module.exports = { robots, sitemap, productPage, listPage, origin };

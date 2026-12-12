@@ -25,6 +25,8 @@ module.exports = async function handler(req, res) {
   if (feedKind === "sitemap") return seo.sitemap(req, res);
   if (feedKind === "robots") return seo.robots(req, res);
   if (feedKind === "product") return seo.productPage(req, res);
+  if (feedKind === "home") return seo.listPage(req, res, "index.html");
+  if (feedKind === "products") return seo.listPage(req, res, "products.html");
 
   if (req.query && req.query.banners !== undefined) {
     res.setHeader("Cache-Control", "no-store, max-age=0");
