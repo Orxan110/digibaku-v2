@@ -6,7 +6,9 @@ const FIELDS = ["site_name", "logo_text",
   "whatsapp", "phone", "email", "instagram", "tiktok",
   "color_gold", "color_sale", "color_chat", "chat_show",
   "color_bg", "color_card", "color_wa",
-  "fx_type", "fx_level", "fx_from", "fx_to"];
+  "fx_type", "fx_level", "fx_from", "fx_to",
+  "delivery_time_az", "delivery_time_ru", "delivery_time_en",
+  "usage_terms_az", "usage_terms_ru", "usage_terms_en"];
 const PAGE_KEYS = ["about", "rules", "privacy", "terms"];
 const SEO_KEYS = ["default", "home", "products", "faq", "contact", "about", "rules", "privacy", "terms"];
 const LANGS = ["az", "ru", "en"];
@@ -68,7 +70,7 @@ async function inner(req, res) {
   if (req.method === "POST" && action === "save") {
     const b = body(req);
     const next = {};
-    FIELDS.forEach(function (f) { next[f] = clean(b[f]); });
+    FIELDS.forEach(function (f) { next[f] = clean(b[f], /^usage_terms_/.test(f) ? 6000 : 200); });
 
     const wa = next.whatsapp.replace(/[\s\-()]/g, "");
     if (wa && !/^\+?\d{9,15}$/.test(wa)) {
