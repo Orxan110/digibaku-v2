@@ -4,12 +4,12 @@
   var esc = AD.esc, api = AD.api, showMsg = AD.showMsg;
   var fetchErr = AD.fetchErr, expired = AD.expired, INP = AD.INP, list = AD.list;
   var TOKEN_KEY = "digibaku_admin";
-  var LABELS = { pending: "Cavab gözləyir", confirmed: "Təsdiqləndi", processing: "Hazırlanır",
-    completed: "Hazırdır", cancelled: "Ləğv edildi" };
-  var COLORS = { pending: "#f59e0b", confirmed: "#38bdf8", processing: "#a78bfa",
+  var LABELS = { pending: "Təsdiq gözləyir", awaiting_payment: "Ödəniş gözlənilir", payment_review: "Çek yoxlanılır",
+    confirmed: "Ödənilib", processing: "Hazırlanır", completed: "Hazırdır", cancelled: "Ləğv edildi" };
+  var COLORS = { pending: "#f59e0b", awaiting_payment: "#fb923c", payment_review: "#e879f9", confirmed: "#38bdf8", processing: "#a78bfa",
     completed: "#4ade80", cancelled: "#f87171" };
   var STATUSES = Object.keys(LABELS);
-  var NEXT = { pending: "confirmed", confirmed: "processing", processing: "completed" };
+  var NEXT = { confirmed: "processing", processing: "completed" };
   var NEXT_LABEL = { confirmed: "✔ Təsdiqlə", processing: "⚙ Hazırlanır", completed: "✅ Hazırdır" };
 
   var ORDERS = [];
@@ -88,13 +88,13 @@
   function summaryHtml() {
     var t0 = startOfToday();
     var today = ORDERS.filter(function (o) { return new Date(o.created_at).getTime() >= t0; });
-    var rev = today.filter(function (o) { return o.status !== "cancelled"; })
+    var rev = today.filter(function (o) { return o.status === "confirmed" || o.status === "processing" || o.status === "completed"; })
       .reduce(function (s, o) { return s + Number(o.total); }, 0);
-    var pending = ORDERS.filter(function (o) { return o.status === "pending"; }).length;
+    var pending = ORDERS.filter(function (o) { return o.status === "pending" || o.status === "payment_review"; }).length;
     return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">' +
       stat("Bu gün sifariş", today.length) +
-      stat("Bu gün gəlir", fmt(rev) + " AZN") +
-      stat("Cavab gözləyən", pending, pending ? "#f59e0b" : "#4ade80") + "</div>";
+      stat("Bu gün gəlir (ödənilmiş)", fmt(rev) + " AZN") +
+      stat("Diqqət tələb edən", pending, pending ? "#f59e0b" : "#4ade80") + "</div>";
   }
 
   function chipsHtml() {
@@ -118,6 +118,29 @@
     }).join("");
     var next = NEXT[o.status]
       ? '<button type="button" class="btn gold" data-next="' + esc(o.id) + '" style="flex:1">' + NEXT_LABEL[NEXT[o.status]] + "</button>" : "";
+    var flow = "";
+    var BOX = "margin:8px 0;padding:10px;border:1px solid " + color + ";border-radius:12px;background:#111";
+    if (o.status === "pending") {
+      flow = '<div style="' + BOX + '">' + (Number(o.total) > 0
+        ? '<label class="muted" style="font-size:12px">Müştəriyə göndəriləcək ödəniş məlumatı (kart nömrəsi, ad, məbləğ...)</label>' +
+          '<textarea data-pay="' + esc(o.id) + '" rows="3" placeholder="Məs: 4169 XXXX XXXX XXXX · Ad Soyad · ' + fmt(o.total) + ' AZN" style="' + INP + ';resize:vertical;margin:6px 0"></textarea>'
+        : '<p class="muted" style="font-size:13px;margin:0 0 6px">Məbləğ 0 AZN (balansla ödənilib): ödəniş mərhələsi yoxdur.</p>') +
+        '<button type="button" class="btn gold" data-approve="' + esc(o.id) + '" style="width:100%">✔ Sifarişi təsdiqlə' +
+        (Number(o.total) > 0 ? " və ödəniş məlumatını göndər" : "") + "</button></div>";
+    } else if (o.status === "awaiting_payment") {
+      flow = '<div style="' + BOX + '"><b style="font-size:13px">Müştəriyə göndərilən ödəniş məlumatı:</b>' +
+        '<pre style="white-space:pre-wrap;word-break:break-all;margin:6px 0;font:inherit;font-size:13px">' + esc(o.pay_info || "") + "</pre>" +
+        (o.pay_reject_reason ? '<p style="color:#f87171;font-size:13px;margin:4px 0">Rədd səbəbi: ' + esc(o.pay_reject_reason) + "</p>" : "") +
+        '<p class="muted" style="font-size:13px;margin:4px 0">Müştərinin çek yükləməsi gözlənilir.</p>' +
+        '<button type="button" class="btn" data-payok="' + esc(o.id) + '">✅ Çeksiz ödənişi təsdiqlə</button></div>';
+    } else if (o.status === "payment_review") {
+      flow = '<div style="' + BOX + '"><b style="font-size:13px">🧾 Müştəri çek göndərib · ' + fmt(o.total) + " AZN</b>" +
+        '<div data-rcbox="' + esc(o.id) + '" style="margin:8px 0"></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<button type="button" class="btn" data-receipt="' + esc(o.id) + '">🧾 Çeki göstər</button>' +
+        '<button type="button" class="btn gold" data-payok="' + esc(o.id) + '">✅ Ödənişi təsdiqlə</button>' +
+        '<button type="button" class="btn" data-payno="' + esc(o.id) + '" style="color:#f87171">❌ Rədd et</button></div></div>';
+    }
     return '<div class="card-box" data-oid="' + esc(o.id) + '" style="margin-bottom:10px;border-left:4px solid ' + color + '">' +
       '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
       "<b>#" + esc(shortId(o.id)) + '</b><span class="price">' + fmt(o.total) + " AZN</span></div>" +
@@ -133,6 +156,7 @@
       '<p style="margin:6px 0">' + (o.items || []).map(function (i) {
         return esc(i.name) + " · " + esc(i.months) + " ay × " + esc(i.qty);
       }).join("<br>") + "</p>" +
+      flow +
       '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">' +
       '<select data-sel="' + esc(o.id) + '" style="' + INP + ';flex:1">' + opts + "</select>" +
       '<button type="button" class="btn gold" data-save="' + esc(o.id) + '">Saxla</button></div>' +
@@ -170,9 +194,9 @@
     if (sum) sum.innerHTML = summaryHtml();
     var cnt = document.getElementById("opCount");
     if (cnt) {
-      var total = rows.filter(function (o) { return o.status !== "cancelled"; })
+      var total = rows.filter(function (o) { return o.status === "confirmed" || o.status === "processing" || o.status === "completed"; })
         .reduce(function (s, o) { return s + Number(o.total); }, 0);
-      cnt.textContent = "Tapıldı: " + rows.length + " sifariş · " + fmt(total) + " AZN (ləğv olunanlar xaric)";
+      cnt.textContent = "Tapıldı: " + rows.length + " sifariş · " + fmt(total) + " AZN (yalnız ödənilmişlər)";
     }
     box.innerHTML = rows.length ? rows.map(cardHtml).join("") : '<div class="empty">Sifariş tapılmadı.</div>';
   }
@@ -194,6 +218,49 @@
         b.disabled = true;
         if (await setStatus(id, NEXT[o.status])) drawOrders();
         else b.disabled = false;
+      } else if ((id = b.getAttribute("data-approve"))) {
+        var ot = findOrder(id);
+        var pt = box.querySelector('textarea[data-pay="' + id + '"]');
+        var info = pt ? pt.value.trim() : "";
+        if (ot && Number(ot.total) > 0 && !info) { showMsg("Ödəniş məlumatını (kart nömrəsi, ad) yazın."); return; }
+        b.disabled = true;
+        var ra = await api("/api/admin?action=order_approve", { method: "POST", body: { id: id, pay_info: info } });
+        if (ra.status === 401) { expired(); return; }
+        if (!ra.ok) { b.disabled = false; showMsg(fetchErr(ra, "Təsdiq alınmadı.")); return; }
+        if (ot) { ot.status = ra.data.status; ot.pay_info = info || null; }
+        showMsg("✔ Təsdiqləndi: #" + shortId(id) + " → " + LABELS[ra.data.status]);
+        drawOrders();
+      } else if ((id = b.getAttribute("data-receipt"))) {
+        var rb = box.querySelector('[data-rcbox="' + id + '"]');
+        b.disabled = true; rb.textContent = "Yüklənir...";
+        var rr2 = await api("/api/admin?action=receipt&id=" + encodeURIComponent(id));
+        b.disabled = false;
+        if (rr2.status === 401) { expired(); return; }
+        if (!rr2.ok) { rb.textContent = ""; showMsg(fetchErr(rr2, "Çek yüklənmədi.")); return; }
+        rb.innerHTML = '<a href="' + rr2.data.image + '" target="_blank" rel="noopener"><img src="' + rr2.data.image +
+          '" alt="Çek" style="max-width:100%;max-height:420px;border-radius:10px;border:1px solid #262626"></a>';
+      } else if ((id = b.getAttribute("data-payok"))) {
+        if (!confirm("Ödəniş alındığını təsdiqləyirsiniz? Keşbek hesablanacaq.")) return;
+        b.disabled = true;
+        var rp = await api("/api/admin?action=payment_confirm", { method: "POST", body: { id: id } });
+        if (rp.status === 401) { expired(); return; }
+        if (!rp.ok) { b.disabled = false; showMsg(fetchErr(rp, "Təsdiq alınmadı.")); return; }
+        var op = findOrder(id); if (op) op.status = "confirmed";
+        showMsg("✅ Ödəniş təsdiqləndi: #" + shortId(id));
+        drawOrders();
+      } else if ((id = b.getAttribute("data-payno"))) {
+        var why = prompt("Rədd səbəbi (müştəri görəcək):", "Çek oxunmur / məbləğ uyğun deyil");
+        if (why === null) return;
+        why = why.trim();
+        if (!why) { showMsg("Rədd səbəbini yazın."); return; }
+        b.disabled = true;
+        var rn = await api("/api/admin?action=payment_reject", { method: "POST", body: { id: id, reason: why } });
+        if (rn.status === 401) { expired(); return; }
+        if (!rn.ok) { b.disabled = false; showMsg(fetchErr(rn, "Rədd edilmədi.")); return; }
+        var on2 = findOrder(id);
+        if (on2) { on2.status = "awaiting_payment"; on2.pay_reject_reason = why; on2.has_receipt = false; }
+        showMsg("❌ Çek rədd edildi: #" + shortId(id));
+        drawOrders();
       } else if ((id = b.getAttribute("data-release"))) {
         var rr = await api("/api/admin?action=sec_release", { method: "POST", body: { id: id } });
         if (rr.status === 401) { expired(); return; }

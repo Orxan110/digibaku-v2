@@ -4,7 +4,7 @@
   var esc = AD.esc, api = AD.api, showMsg = AD.showMsg;
   var fetchErr = AD.fetchErr, expired = AD.expired, list = AD.list;
   var PATH = "/api/admin-stats?action=summary";
-  var STATUS_LABEL = { pending: "Gözləyir", confirmed: "Təsdiqləndi", processing: "Hazırlanır",
+  var STATUS_LABEL = { pending: "Təsdiq gözləyir", awaiting_payment: "Ödəniş gözlənilir", payment_review: "Çek yoxlanılır", confirmed: "Ödənilib", processing: "Hazırlanır",
     completed: "Hazırdır", cancelled: "Ləğv edildi" };
 
   function card(label, value) {

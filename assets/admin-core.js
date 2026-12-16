@@ -1,6 +1,6 @@
 (function () {
   var KEY = "digibaku_admin";
-  var LABELS = { pending: "Cavab gözləyir", confirmed: "Təsdiqləndi", processing: "Hazırlanır",
+  var LABELS = { pending: "Təsdiq gözləyir", awaiting_payment: "Ödəniş gözlənilir", payment_review: "Çek yoxlanılır", confirmed: "Ödənilib", processing: "Hazırlanır",
     completed: "Hazırdır", cancelled: "Ləğv edildi" };
   var STATUSES = Object.keys(LABELS);
   var MONTHS = [1, 2, 3, 6, 12];

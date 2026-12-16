@@ -4,7 +4,7 @@
   var esc = AD.esc, api = AD.api, val = AD.val, showMsg = AD.showMsg;
   var fetchErr = AD.fetchErr, expired = AD.expired, INP = AD.INP, list = AD.list;
   var CUSTOMERS = [], CURRENT = null;
-  var OSTATUS = { pending: "Cavab gözləyir", confirmed: "Təsdiqləndi", processing: "Hazırlanır",
+  var OSTATUS = { pending: "Təsdiq gözləyir", awaiting_payment: "Ödəniş gözlənilir", payment_review: "Çek yoxlanılır", confirmed: "Ödənilib", processing: "Hazırlanır",
     completed: "Hazırdır", cancelled: "Ləğv edildi" };
 
   function money(v) { return Number(v || 0).toFixed(2) + " AZN"; }
