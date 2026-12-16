@@ -2,7 +2,7 @@ const { pool, getUserId } = require("./_db");
 const { rateLimit, sameOrigin, clientIp } = require("./_auth");
 const SEC = require("../lib/security");
 const { activeDiscounts, unitPrice } = require("../lib/pricing");
-const { ensureCustomerTables } = require("../lib/customers");
+const { ensureCustomerTables, ensurePaymentSchema } = require("../lib/customers");
 
 const MONTHS = [1, 2, 3, 6, 12];
 const BAD_COUPON = "Kupon etibarsızdır və ya müddəti bitib.";
@@ -13,6 +13,7 @@ function ensureSchema() {
     schemaReady = (async function () {
       await pool.query("alter table orders add column if not exists delivery_info text");
       await ensureCustomerTables(pool);
+      await ensurePaymentSchema(pool);
       await pool.query("alter table orders add column if not exists coupon_code text");
       await pool.query("alter table orders add column if not exists discount_amount numeric(10,2) not null default 0");
       await pool.query("alter table orders add column if not exists balance_used numeric(10,2) not null default 0");
@@ -122,7 +123,10 @@ module.exports = async function handler(req, res) {
     if (req.method === "GET") {
       const r = await pool.query(
         `select id, total, status, items, created_at, discount_amount, coupon_code, balance_used,
-                case when status = 'completed' then delivery_info end as delivery_info
+                case when status = 'completed' then delivery_info end as delivery_info,
+                case when status in ('awaiting_payment', 'payment_review') then pay_info end as pay_info,
+                case when status = 'awaiting_payment' then pay_reject_reason end as pay_reject_reason,
+                exists (select 1 from order_receipts r where r.order_id = orders.id::text) as has_receipt
          from orders
          where user_id = $1 order by created_at desc limit 100`, [userId]);
       return res.status(200).json({ ok: true, orders: r.rows });
@@ -135,6 +139,47 @@ module.exports = async function handler(req, res) {
         return res.status(403).json({ ok: false, error: "Hesabınız bloklanıb. Dəstək ilə əlaqə saxlayın." });
       }
       const b = body(req);
+
+      // Çek yükləmə: müştəri ödəniş etdikdən sonra çekin şəklini göndərir
+      if (b.receipt_for) {
+        if (!(await rateLimit("receipt:" + userId, 10, 3600))) {
+          return res.status(429).json({ ok: false, error: "Çox cəhd edildi. Bir az sonra yenidən yoxlayın." });
+        }
+        const oid = String(b.receipt_for);
+        if (!/^[0-9a-fA-F-]{8,40}$/.test(oid)) return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." });
+        const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/.exec(String(b.image || ""));
+        if (!m) return res.status(400).json({ ok: false, error: "Yalnız JPG, PNG və ya WEBP şəkil yükləyin." });
+        const buf = Buffer.from(m[2], "base64");
+        if (!buf.length) return res.status(400).json({ ok: false, error: "Şəkil boşdur." });
+        if (buf.length > 2 * 1024 * 1024) return res.status(413).json({ ok: false, error: "Şəkil çox böyükdür (maksimum 2 MB)." });
+        const okMagic = m[1] === "image/png" ? buf.slice(0, 4).toString("hex") === "89504e47"
+          : m[1] === "image/webp" ? buf.slice(0, 4).toString() === "RIFF" && buf.slice(8, 12).toString() === "WEBP"
+          : buf.slice(0, 2).toString("hex") === "ffd8";
+        if (!okMagic) return res.status(400).json({ ok: false, error: "Fayl şəkil formatına uyğun deyil." });
+        const cl = await pool.connect();
+        try {
+          await cl.query("BEGIN");
+          const o = await cl.query("select status from orders where id = $1 and user_id = $2 for update", [oid, userId]);
+          if (!o.rowCount) { await cl.query("ROLLBACK"); return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." }); }
+          if (o.rows[0].status !== "awaiting_payment" && o.rows[0].status !== "payment_review") {
+            await cl.query("ROLLBACK");
+            return res.status(409).json({ ok: false, error: "Bu sifariş üçün çek yükləmək mümkün deyil." });
+          }
+          await cl.query(
+            `insert into order_receipts (order_id, user_id, mime, data) values ($1, $2, $3, $4)
+             on conflict (order_id) do update set mime = excluded.mime, data = excluded.data, created_at = now()`,
+            [oid, String(userId), m[1], buf]);
+          await cl.query(
+            "update orders set status = 'payment_review', pay_reject_reason = null, updated_at = now() where id = $1", [oid]);
+          await cl.query("COMMIT");
+          return res.status(200).json({ ok: true });
+        } catch (e) {
+          await cl.query("ROLLBACK").catch(function () {});
+          throw e;
+        } finally {
+          cl.release();
+        }
+      }
       const code = normalizeCode(b.coupon);
       // Təcili dondurma: "balans" açarı aktivdirsə balans ödənişə tətbiq olunmur (önizləmə və sifariş eyni davranır)
       const balFrozen = await SEC.isFrozen(pool, "balance");

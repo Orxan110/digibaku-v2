@@ -13,13 +13,13 @@ async function inner(req, res) {
   const byStatus = await pool.query("select status, count(*)::int as n from orders group by status");
   const totals = await pool.query(
     `select count(*)::int as orders,
-            coalesce(sum(total) filter (where status <> 'cancelled'), 0) as revenue
+            coalesce(sum(total) filter (where status in ('confirmed', 'processing', 'completed')), 0) as revenue
      from orders`);
   const customers = await pool.query('select count(*)::int as n from neon_auth."user"');
   const days = await pool.query(
     `select to_char(date_trunc('day', created_at), 'YYYY-MM-DD') as day,
             count(*)::int as orders,
-            coalesce(sum(total) filter (where status <> 'cancelled'), 0) as revenue
+            coalesce(sum(total) filter (where status in ('confirmed', 'processing', 'completed')), 0) as revenue
      from orders
      where created_at > now() - interval '7 days'
      group by 1 order by 1`);
@@ -28,7 +28,7 @@ async function inner(req, res) {
             sum((item->>'qty')::int)::int as qty,
             sum((item->>'qty')::numeric * (item->>'unit_price')::numeric) as revenue
      from orders o, jsonb_array_elements(o.items) item
-     where o.status <> 'cancelled'
+     where o.status in ('confirmed', 'processing', 'completed')
      group by 1 order by qty desc limit 10`);
   const reviews = await pool.query("select count(*)::int as n from reviews where status = 'pending'");
 

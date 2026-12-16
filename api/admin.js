@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const { pool } = require("./_db");
 const AUTH = require("./_auth");
 const { ensureDiscountTable } = require("../lib/pricing");
-const { ensureCustomerTables, creditCashback, reverseOrder } = require("../lib/customers");
+const { ensureCustomerTables, creditCashback, reverseOrder, ensurePaymentSchema } = require("../lib/customers");
 const { expiringSql } = require("../lib/subs");
 const SEC = require("../lib/security");
 
@@ -60,7 +60,16 @@ async function ensureCouponsTable() {
   }
   return couponsReady;
 }
-const STATUSES = ["pending", "confirmed", "processing", "completed", "cancelled"];
+const STATUSES = ["pending", "awaiting_payment", "payment_review", "confirmed", "processing", "completed", "cancelled"];
+
+// Risk yoxlamasında saxlanılan sifariş (risk_hold) irəli aparıla bilməz. Sütun yoxdursa yoxlama keçilir.
+async function riskHeldScore(id) {
+  try {
+    const h = await pool.query("select risk_hold, risk_score from orders where id = $1", [String(id)]);
+    if (h.rows[0] && h.rows[0].risk_hold === true) return h.rows[0].risk_score;
+  } catch (e) {}
+  return null;
+}
 const MONTHS = [1, 2, 3, 6, 12];
 const CAT_KEY_RE = /^[a-z0-9_]{2,40}$/;
 const FAQ_LANGS = ["az", "ru", "en"];
@@ -207,7 +216,7 @@ async function inner(req, res) {
     const r = await pool.query(
       `select u.id, u.name, u.email,
               count(o.id)::int as order_count,
-              coalesce(sum(o.total) filter (where o.status <> 'cancelled'), 0) as total_spent,
+              coalesce(sum(o.total) filter (where o.status in ('confirmed', 'processing', 'completed')), 0) as total_spent,
               max(o.created_at) as last_order
        from neon_auth."user" u
        left join orders o on o.user_id = u.id
@@ -225,7 +234,7 @@ async function inner(req, res) {
     // yan əməliyyat xəta versə status da geri qaytarılır (əvvəl status dəyişib keşbek getmirdi).
     // Risk yoxlamasında olan sifariş əvvəl "Təhlükəsizdir" ilə buraxılmalıdır (ləğv həmişə mümkündür).
     // Sütun hələ yoxdursa (heç bir sifariş riskləndirilməyibsə) yoxlama səssizcə keçilir.
-    if (b.status === "confirmed" || b.status === "processing" || b.status === "completed") {
+    if (b.status === "awaiting_payment" || b.status === "confirmed" || b.status === "processing" || b.status === "completed") {
       let held = null;
       try {
         const h = await pool.query("select risk_hold, risk_score from orders where id = $1", [String(b.id)]);
@@ -236,6 +245,7 @@ async function inner(req, res) {
       }
     }
     await ensureCustomerTables(pool);
+    await ensurePaymentSchema(pool);
     const client = await pool.connect();
     let r;
     try {
@@ -268,6 +278,109 @@ async function inner(req, res) {
       client.release();
     }
     return res.status(200).json({ ok: true, order: r.rows[0] });
+  }
+
+  // ================= ÖDƏNİŞ AXINI (təsdiq → kart məlumatı → çek → ödəniş təsdiqi) =================
+  if (req.method === "POST" && action === "order_approve") {
+    const b = body(req);
+    const payInfo = String(b.pay_info == null ? "" : b.pay_info).trim().slice(0, 1000);
+    const held = await riskHeldScore(b.id);
+    if (held !== null) {
+      return res.status(409).json({ ok: false, error: "Bu sifariş risk yoxlamasındadır (risk balı " + held + "). Əvvəl «Təhlükəsizdir — burax» ilə buraxın." });
+    }
+    await ensureCustomerTables(pool);
+    await ensurePaymentSchema(pool);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const o = await client.query("select status, total from orders where id = $1 for update", [String(b.id)]);
+      if (!o.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." }); }
+      if (o.rows[0].status !== "pending") {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ ok: false, error: "Bu sifariş artıq təsdiqlənib və ya ləğv edilib." });
+      }
+      let status;
+      if (Number(o.rows[0].total) > 0) {
+        if (!payInfo) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({ ok: false, error: "Ödəniş məlumatını (kart nömrəsi, ad) yazın." });
+        }
+        status = "awaiting_payment";
+        await client.query(
+          "update orders set status = $2, pay_info = $3, pay_reject_reason = null, updated_at = now() where id = $1",
+          [String(b.id), status, payInfo]);
+      } else {
+        // Tam balansla ödənilib: ödəniş mərhələsi yoxdur
+        status = "confirmed";
+        await client.query("update orders set status = $2, updated_at = now() where id = $1", [String(b.id), status]);
+        await creditCashback(client, b.id);
+      }
+      await client.query("COMMIT");
+      return res.status(200).json({ ok: true, status: status });
+    } catch (e) {
+      await client.query("ROLLBACK").catch(function () {});
+      console.error("order_approve:", e);
+      return res.status(500).json({ ok: false, error: "Təsdiq alınmadı. Yenidən cəhd edin." });
+    } finally {
+      client.release();
+    }
+  }
+  if (req.method === "GET" && action === "receipt") {
+    await ensurePaymentSchema(pool);
+    const r = await pool.query("select mime, data from order_receipts where order_id = $1", [String((req.query && req.query.id) || "")]);
+    if (!r.rowCount) return res.status(404).json({ ok: false, error: "Çek yüklənməyib." });
+    return res.status(200).json({ ok: true, image: "data:" + r.rows[0].mime + ";base64," + r.rows[0].data.toString("base64") });
+  }
+  if (req.method === "POST" && action === "payment_confirm") {
+    const b = body(req);
+    await ensureCustomerTables(pool);
+    await ensurePaymentSchema(pool);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const r = await client.query(
+        `update orders set status = 'confirmed', pay_reject_reason = null, updated_at = now()
+         where id = $1 and status in ('payment_review', 'awaiting_payment') returning id`, [String(b.id)]);
+      if (!r.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ ok: false, error: "Sifariş ödəniş gözləmə mərhələsində deyil." });
+      }
+      await creditCashback(client, b.id);
+      await client.query("COMMIT");
+      return res.status(200).json({ ok: true, status: "confirmed" });
+    } catch (e) {
+      await client.query("ROLLBACK").catch(function () {});
+      console.error("payment_confirm:", e);
+      return res.status(500).json({ ok: false, error: "Ödəniş təsdiqlənmədi. Yenidən cəhd edin." });
+    } finally {
+      client.release();
+    }
+  }
+  if (req.method === "POST" && action === "payment_reject") {
+    const b = body(req);
+    const reason = String(b.reason == null ? "" : b.reason).trim().slice(0, 300);
+    if (!reason) return res.status(400).json({ ok: false, error: "Rədd səbəbini yazın." });
+    await ensurePaymentSchema(pool);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const r = await client.query(
+        `update orders set status = 'awaiting_payment', pay_reject_reason = $2, updated_at = now()
+         where id = $1 and status = 'payment_review' returning id`, [String(b.id), reason]);
+      if (!r.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ ok: false, error: "Sifariş çek yoxlama mərhələsində deyil." });
+      }
+      await client.query("delete from order_receipts where order_id = $1", [String(b.id)]);
+      await client.query("COMMIT");
+      return res.status(200).json({ ok: true, status: "awaiting_payment" });
+    } catch (e) {
+      await client.query("ROLLBACK").catch(function () {});
+      console.error("payment_reject:", e);
+      return res.status(500).json({ ok: false, error: "Rədd edilmədi. Yenidən cəhd edin." });
+    } finally {
+      client.release();
+    }
   }
 
   if (req.method === "GET" && action === "products") {
@@ -482,17 +595,20 @@ async function inner(req, res) {
   if (req.method === "GET" && action === "orders2") {
     await ensureNoteCol();
     await ensureDeliveryCol();
+    await ensurePaymentSchema(pool);
     await SEC.ensure(pool);
+    const PAYCOLS = `o.pay_info, o.pay_reject_reason,
+                exists (select 1 from order_receipts rc where rc.order_id = o.id::text) as has_receipt,`;
     let r;
     try {
       r = await pool.query(
-        `select o.id, o.total, o.status, o.items, o.created_at, o.admin_note, o.delivery_info, u.email, u.name,
+        `select o.id, o.total, o.status, o.items, o.created_at, o.admin_note, o.delivery_info, ${PAYCOLS} u.email, u.name,
                 o.risk_score, o.risk_reasons, o.risk_hold
          from orders o left join neon_auth."user" u on u.id = o.user_id
          order by o.created_at desc limit 500`);
     } catch (e) {
       r = await pool.query(
-        `select o.id, o.total, o.status, o.items, o.created_at, o.admin_note, o.delivery_info, u.email, u.name
+        `select o.id, o.total, o.status, o.items, o.created_at, o.admin_note, o.delivery_info, ${PAYCOLS} u.email, u.name
          from orders o left join neon_auth."user" u on u.id = o.user_id
          order by o.created_at desc limit 500`);
     }
@@ -501,7 +617,7 @@ async function inner(req, res) {
 
   if (req.method === "GET" && action === "new_count") {
     const r = await pool.query(
-      `select count(*) filter (where status = 'pending')::int as pending,
+      `select count(*) filter (where status in ('pending', 'payment_review'))::int as pending,
               count(*)::int as total, max(created_at) as last
        from orders`);
     return res.status(200).json({ ok: true, pending: r.rows[0].pending, total: r.rows[0].total, last: r.rows[0].last });
