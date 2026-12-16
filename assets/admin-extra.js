@@ -13,7 +13,8 @@
   var NEXT_LABEL = { confirmed: "✔ Təsdiqlə", processing: "⚙ Hazırlanır", completed: "✅ Hazırdır" };
 
   var ORDERS = [];
-  var F = { status: "all", period: "all", q: "" };
+  var F = { status: "all", period: "all", q: "", page: 1 };
+  var PAGE_SIZE = 10;
 
   // ---------- kiçik köməkçilər ----------
   function fmt(n) { return Number(n || 0).toFixed(2); }
@@ -144,6 +145,13 @@
         '<button type="button" class="btn gold" data-payok="' + esc(o.id) + '">✅ Ödənişi təsdiqlə</button>' +
         '<button type="button" class="btn" data-payno="' + esc(o.id) + '" style="color:#f87171">❌ Rədd et</button></div></div>';
     }
+    if (o.dup_of) {
+      flow = '<p style="margin:6px 0;padding:8px 10px;border:1px solid #f87171;border-radius:10px;color:#f87171;font-size:13px">⚠️ Bu çek şəkli başqa sifarişdə də göndərilib: #' + esc(o.dup_of) + '. Diqqətlə yoxlayın.</p>' + flow;
+    }
+    if (o.has_receipt && o.status !== "payment_review") {
+      flow += '<div style="margin:6px 0"><button type="button" class="btn" data-receipt="' + esc(o.id) + '">🧾 Çeki göstər</button>' +
+        '<div data-rcbox="' + esc(o.id) + '" style="margin:8px 0"></div></div>';
+    }
     return '<div class="card-box" data-oid="' + esc(o.id) + '" style="margin-bottom:10px;border-left:4px solid ' + color + '">' +
       '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center">' +
       "<b>#" + esc(shortId(o.id)) + '</b><span class="price">' + fmt(o.total) + " AZN</span></div>" +
@@ -165,6 +173,8 @@
       '<button type="button" class="btn gold" data-save="' + esc(o.id) + '">Saxla</button></div>' +
       '<div style="display:flex;gap:8px;margin-bottom:8px">' + next +
       '<button type="button" class="btn" data-copy="' + esc(o.id) + '" style="flex:1">📋 Kopyala</button></div>' +
+      '<div style="margin-bottom:8px"><button type="button" class="btn" data-hist="' + esc(o.id) + '">📜 Tarixçə</button>' +
+      '<div data-histbox="' + esc(o.id) + '" style="margin-top:8px"></div></div>' +
       '<textarea data-note="' + esc(o.id) + '" rows="2" placeholder="Daxili qeyd (yalnız sizə görünür)..." style="' + INP +
       ';resize:vertical">' + esc(o.admin_note || "") + "</textarea>" +
       '<button type="button" class="btn" data-savenote="' + esc(o.id) + '" style="margin-top:6px">💾 Qeydi saxla</button>' +
@@ -207,7 +217,37 @@
         .reduce(function (s, o) { return s + Number(o.total); }, 0);
       cnt.textContent = "Tapıldı: " + rows.length + " sifariş · " + fmt(total) + " AZN (yalnız ödənilmişlər)";
     }
-    box.innerHTML = rows.length ? rows.map(cardHtml).join("") : '<div class="empty">Sifariş tapılmadı.</div>';
+    var pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    if (F.page > pages) F.page = pages;
+    if (F.page < 1) F.page = 1;
+    var slice = rows.slice((F.page - 1) * PAGE_SIZE, F.page * PAGE_SIZE);
+    box.innerHTML = rows.length ? slice.map(cardHtml).join("") : '<div class="empty">Sifariş tapılmadı.</div>';
+    var pg = pagerHtml(F.page, pages);
+    ["opPagerTop", "opPager"].forEach(function (pid) {
+      var pe = document.getElementById(pid);
+      if (pe) pe.innerHTML = pg;
+    });
+  }
+
+  function pagerHtml(cur, pages) {
+    if (pages <= 1) return "";
+    var nums = [], last = 0;
+    for (var i = 1; i <= pages; i++) {
+      if (i === 1 || i === pages || Math.abs(i - cur) <= 1) nums.push(i);
+    }
+    var btn = function (n, label, on, dis) {
+      return '<button type="button" data-pg="' + n + '"' + (dis ? " disabled" : "") + ' style="min-width:38px;border:1px solid ' + (on ? "#d4af37" : "#262626") +
+        ';background:' + (on ? "#d4af37" : "#111") + ';color:' + (on ? "#000" : "#f5f5f5") +
+        ';border-radius:10px;padding:8px 10px;font-size:14px;cursor:pointer;font-weight:' + (on ? "700" : "400") + (dis ? ";opacity:.4" : "") + '">' + label + "</button>";
+    };
+    var out = btn(cur - 1, "‹", false, cur <= 1);
+    nums.forEach(function (n) {
+      if (last && n - last > 1) out += '<span class="muted" style="align-self:center">…</span>';
+      out += btn(n, n, n === cur, false);
+      last = n;
+    });
+    out += btn(cur + 1, "›", false, cur >= pages);
+    return '<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:10px 0">' + out + "</div>";
   }
 
   function bindOrders() {
@@ -227,6 +267,20 @@
         b.disabled = true;
         if (await setStatus(id, NEXT[o.status])) drawOrders();
         else b.disabled = false;
+      } else if ((id = b.getAttribute("data-hist"))) {
+        var hb = box.querySelector('[data-histbox="' + id + '"]');
+        if (hb.getAttribute("data-open") === "1") { hb.innerHTML = ""; hb.setAttribute("data-open", "0"); return; }
+        hb.textContent = "Yüklənir...";
+        var rh = await api("/api/admin?action=order_events&id=" + encodeURIComponent(id));
+        if (rh.status === 401) { expired(); return; }
+        if (!rh.ok) { hb.textContent = ""; showMsg(fetchErr(rh, "Tarixçə yüklənmədi.")); return; }
+        var evs = rh.data.events || [];
+        hb.setAttribute("data-open", "1");
+        hb.innerHTML = evs.length ? '<div style="border:1px solid #262626;border-radius:10px;padding:8px 10px;font-size:13px">' +
+          evs.map(function (ev) {
+            return '<div style="padding:4px 0;border-bottom:1px solid #1a1a1a"><span class="muted">' + esc(new Date(ev.created_at).toLocaleString("az-AZ")) +
+              "</span> · <b>" + esc(ev.actor) + "</b>: " + esc(ev.action) + (ev.detail ? ' <span class="muted">(' + esc(ev.detail) + ")</span>" : "") + "</div>";
+          }).join("") + "</div>" : '<span class="muted" style="font-size:13px">Tarixçə yoxdur (bu sifariş yeni sistemdən əvvəl yaranıb).</span>';
       } else if ((id = b.getAttribute("data-lastcard"))) {
         var lt = box.querySelector('textarea[data-pay="' + id + '"]');
         if (lt) { lt.value = lastPayInfo(); lt.focus(); }
@@ -252,7 +306,7 @@
         rb.innerHTML = '<a href="' + rr2.data.image + '" target="_blank" rel="noopener"><img src="' + rr2.data.image +
           '" alt="Çek" style="max-width:100%;max-height:420px;border-radius:10px;border:1px solid #262626"></a>';
       } else if ((id = b.getAttribute("data-payok"))) {
-        if (!confirm("Ödəniş alındığını təsdiqləyirsiniz? Keşbek hesablanacaq.")) return;
+        if (!confirm("Ödəniş alındığını təsdiqləyirsiniz? Keşbek sifariş «Hazırdır» olanda hesablanacaq.")) return;
         b.disabled = true;
         var rp = await api("/api/admin?action=payment_confirm", { method: "POST", body: { id: id } });
         if (rp.status === 401) { expired(); return; }
@@ -306,10 +360,21 @@
       var b = e.target.closest("[data-chip]");
       if (!b) return;
       F.status = b.getAttribute("data-chip");
+      F.page = 1;
       drawOrders();
     };
-    document.getElementById("opSearch").oninput = function () { F.q = this.value; drawOrders(); };
-    document.getElementById("opPeriod").onchange = function () { F.period = this.value; drawOrders(); };
+    document.getElementById("opSearch").oninput = function () { F.q = this.value; F.page = 1; drawOrders(); };
+    document.getElementById("opPeriod").onchange = function () { F.period = this.value; F.page = 1; drawOrders(); };
+    var goPage = function (e) {
+      var pb = e.target.closest("[data-pg]");
+      if (!pb || pb.disabled) return;
+      F.page = parseInt(pb.getAttribute("data-pg"), 10) || 1;
+      drawOrders();
+      var top = document.getElementById("opSearch");
+      if (top && top.scrollIntoView) top.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    document.getElementById("opPagerTop").onclick = goPage;
+    document.getElementById("opPager").onclick = goPage;
     document.getElementById("opRefresh").onclick = loadOrdersPro;
     document.getElementById("opCsv").onclick = function () {
       var rows = ORDERS.filter(matches);
@@ -340,7 +405,7 @@
       '<button type="button" class="btn" id="opCsv">⬇ CSV</button></div>' +
       '<div id="opChips" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>' +
       '<p class="muted" id="opCount" style="font-size:13px;margin-bottom:10px"></p>' +
-      '<div id="opList"></div>';
+      '<div id="opPagerTop"></div><div id="opList"></div><div id="opPager"></div>';
     bindOrders();
     drawOrders();
     pollNow(true);

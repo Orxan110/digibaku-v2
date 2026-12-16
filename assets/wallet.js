@@ -12,19 +12,19 @@
       login: "Balansınızı görmək üçün daxil olun", loginBtn: "Daxil ol", wa: "WhatsApp ilə balansı artır", waMsg: "Salam, balansımı artırmaq istəyirəm.",
       fail: "Məlumat yüklənmədi.", retry: "Yenidən cəhd et",
       topDef: ["Balansı artırmaq üçün WhatsApp vasitəsilə bizimlə əlaqə saxlayın.", "Ödənişi etdikdən sonra çeki (skrin) və hesabınızın e-poçtunu göndərin.", "Ödəniş yoxlanıldıqdan sonra məbləğ balansınıza əlavə olunur."],
-      cashDef: function (p) { return ["Hər ödənilmiş sifarişdən " + p + "% keşbek balansınıza əlavə olunur.", "Keşbek sifariş \"Ödənilib\" və ya \"Təhvil verildi\" statusuna keçəndə hesablanır.", "Hər sifariş üçün keşbek yalnız bir dəfə hesablanır.", "Balansınızı növbəti sifarişlərdə ödəniş üçün istifadə edə bilərsiniz."]; } },
+      cashDef: function (p) { return ["Hər ödənilmiş sifarişdən " + p + "% keşbek balansınıza əlavə olunur.", "Keşbek sifariş \"Hazırdır\" statusuna keçəndə (məhsul təhvil veriləndə) hesablanır.", "Hər sifariş üçün keşbek yalnız bir dəfə hesablanır.", "Balansınızı növbəti sifarişlərdə ödəniş üçün istifadə edə bilərsiniz."]; } },
     ru: { title: "Кешбэк и баланс", tCash: "О кешбэке", tBal: "Как пополнить баланс", other: "Ещё: ", cash: "О кешбэке", top: "Как пополнить баланс", rules: "Правила", pct: "кешбэк",
       sub: "С каждого успешного заказа часть суммы возвращается на баланс.", bal: "Ваш баланс", hist: "История баланса", none: "Операций нет.",
       login: "Войдите, чтобы увидеть баланс", loginBtn: "Войти", wa: "Пополнить через WhatsApp", waMsg: "Здравствуйте, хочу пополнить баланс.",
       fail: "Не удалось загрузить данные.", retry: "Повторить",
       topDef: ["Чтобы пополнить баланс, свяжитесь с нами через WhatsApp.", "После оплаты отправьте чек (скриншот) и e-mail вашего аккаунта.", "После проверки платежа сумма будет зачислена на ваш баланс."],
-      cashDef: function (p) { return ["С каждого оплаченного заказа " + p + "% кешбэка зачисляется на ваш баланс.", "Кешбэк начисляется, когда заказ получает статус «Оплачен» или «Выдан».", "Кешбэк за каждый заказ начисляется только один раз.", "Баланс можно использовать для оплаты следующих заказов."]; } },
+      cashDef: function (p) { return ["С каждого оплаченного заказа " + p + "% кешбэка зачисляется на ваш баланс.", "Кешбэк начисляется, когда заказ получает статус «Готов» (товар выдан).", "Кешбэк за каждый заказ начисляется только один раз.", "Баланс можно использовать для оплаты следующих заказов."]; } },
     en: { title: "Cashback & balance", tCash: "About cashback", tBal: "How to top up balance", other: "See also: ", cash: "About cashback", top: "How to top up your balance", rules: "Rules", pct: "cashback",
       sub: "A part of every successful order returns to your balance.", bal: "Your balance", hist: "Balance history", none: "No transactions yet.",
       login: "Sign in to see your balance", loginBtn: "Sign in", wa: "Top up via WhatsApp", waMsg: "Hello, I would like to top up my balance.",
       fail: "Could not load the data.", retry: "Try again",
       topDef: ["To top up your balance, contact us on WhatsApp.", "After paying, send the receipt (screenshot) and your account e-mail.", "Once the payment is verified, the amount is added to your balance."],
-      cashDef: function (p) { return [p + "% cashback is added to your balance from every paid order.", "Cashback is credited when the order status becomes \"Paid\" or \"Delivered\".", "Cashback is credited only once per order.", "You can use your balance to pay for future orders."]; } }
+      cashDef: function (p) { return [p + "% cashback is added to your balance from every paid order.", "Cashback is credited when the order status becomes \"Ready\" (the product is delivered).", "Cashback is credited only once per order.", "You can use your balance to pay for future orders."]; } }
   };
   var t = TX[lang] || TX.az;
   var h1 = document.getElementById("wTitle");
