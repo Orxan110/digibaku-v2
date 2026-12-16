@@ -2,7 +2,8 @@ const { pool, getUserId } = require("./_db");
 const { rateLimit, sameOrigin, clientIp } = require("./_auth");
 const SEC = require("../lib/security");
 const { activeDiscounts, unitPrice } = require("../lib/pricing");
-const { ensureCustomerTables, ensurePaymentSchema, reverseOrder, expireUnpaid, PAY_HOURS } = require("../lib/customers");
+const crypto = require("crypto");
+const { ensureCustomerTables, ensurePaymentSchema, reverseOrder, expireUnpaid, logEvent, PAY_HOURS } = require("../lib/customers");
 
 const MONTHS = [1, 2, 3, 6, 12];
 const BAD_COUPON = "Kupon etibarsızdır və ya müddəti bitib.";
@@ -171,6 +172,7 @@ module.exports = async function handler(req, res) {
             "update orders set status = 'cancelled', pay_reject_reason = 'Müştəri ləğv etdi', updated_at = now() where id = $1", [oid]);
           await reverseOrder(cl, oid);
           await cl.query("COMMIT");
+          await logEvent(pool, oid, "müştəri", "Sifarişi ləğv etdi", null);
           return res.status(200).json({ ok: true });
         } catch (e) {
           await cl.query("ROLLBACK").catch(function () {});
@@ -211,7 +213,11 @@ module.exports = async function handler(req, res) {
             [oid, String(userId), m[1], buf]);
           await cl.query(
             "update orders set status = 'payment_review', pay_reject_reason = null, updated_at = now() where id = $1", [oid]);
+          await cl.query(
+            "insert into receipt_hashes (hash, order_id) values ($1, $2) on conflict do nothing",
+            [crypto.createHash("sha256").update(buf).digest("hex"), oid]);
           await cl.query("COMMIT");
+          await logEvent(pool, oid, "müştəri", "Çek yüklədi", Math.round(buf.length / 1024) + " KB");
           return res.status(200).json({ ok: true });
         } catch (e) {
           await cl.query("ROLLBACK").catch(function () {});
@@ -309,6 +315,7 @@ module.exports = async function handler(req, res) {
           }
         }
         await client.query("COMMIT");
+        await logEvent(pool, ins.rows[0].id, "müştəri", "Sifariş yaratdı", total.toFixed(2) + " AZN");
         return res.status(201).json({ ok: true, order: ins.rows[0] });
       } catch (e) {
         await client.query("ROLLBACK").catch(function () {});

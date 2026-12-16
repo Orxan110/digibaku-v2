@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const { pool } = require("./_db");
 const AUTH = require("./_auth");
 const { ensureDiscountTable } = require("../lib/pricing");
-const { ensureCustomerTables, creditCashback, reverseOrder, ensurePaymentSchema, expireUnpaid } = require("../lib/customers");
+const { ensureCustomerTables, creditCashback, reverseOrder, ensurePaymentSchema, expireUnpaid, logEvent, RECEIPT_DAYS } = require("../lib/customers");
 const { expiringSql } = require("../lib/subs");
 const SEC = require("../lib/security");
 
@@ -247,9 +247,11 @@ async function inner(req, res) {
     await ensureCustomerTables(pool);
     await ensurePaymentSchema(pool);
     const client = await pool.connect();
-    let r;
+    let r, prevStatus = null;
     try {
       await client.query("BEGIN");
+      const pv = await client.query("select status from orders where id = $1 for update", [String(b.id)]);
+      prevStatus = pv.rows[0] ? pv.rows[0].status : null;
       r = await client.query(
         `update orders set status = $1, updated_at = now()
          where id = $2 and (status <> 'cancelled' or $1 = 'cancelled')
@@ -263,7 +265,8 @@ async function inner(req, res) {
         }
         return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." });
       }
-      if (b.status === "confirmed" || b.status === "completed") {
+      // Keşbek yalnız sifariş «Hazırdır» (completed) olanda verilir
+      if (b.status === "completed") {
         await creditCashback(client, b.id);
       }
       if (b.status === "cancelled") {
@@ -277,6 +280,7 @@ async function inner(req, res) {
     } finally {
       client.release();
     }
+    await logEvent(pool, b.id, "admin", "Status dəyişdi", (prevStatus || "?") + " → " + b.status);
     return res.status(200).json({ ok: true, order: r.rows[0] });
   }
 
@@ -313,9 +317,9 @@ async function inner(req, res) {
         // Tam balansla ödənilib: ödəniş mərhələsi yoxdur
         status = "confirmed";
         await client.query("update orders set status = $2, updated_at = now() where id = $1", [String(b.id), status]);
-        await creditCashback(client, b.id);
       }
       await client.query("COMMIT");
+      await logEvent(pool, b.id, "admin", "Sifarişi təsdiqlədi", status === "awaiting_payment" ? "ödəniş məlumatı göndərildi" : "0 AZN, ödəniş tələb olunmur");
       return res.status(200).json({ ok: true, status: status });
     } catch (e) {
       await client.query("ROLLBACK").catch(function () {});
@@ -325,10 +329,17 @@ async function inner(req, res) {
       client.release();
     }
   }
+  if (req.method === "GET" && action === "order_events") {
+    await ensurePaymentSchema(pool);
+    const r = await pool.query(
+      "select actor, action, detail, created_at from order_events where order_id = $1 order by created_at, id",
+      [String((req.query && req.query.id) || "")]);
+    return res.status(200).json({ ok: true, events: r.rows });
+  }
   if (req.method === "GET" && action === "receipt") {
     await ensurePaymentSchema(pool);
     const r = await pool.query("select mime, data from order_receipts where order_id = $1", [String((req.query && req.query.id) || "")]);
-    if (!r.rowCount) return res.status(404).json({ ok: false, error: "Çek yüklənməyib." });
+    if (!r.rowCount) return res.status(404).json({ ok: false, error: "Çek tapılmadı (təsdiqlənmiş sifarişlərin çekləri " + RECEIPT_DAYS + " gündən sonra silinir)." });
     return res.status(200).json({ ok: true, image: "data:" + r.rows[0].mime + ";base64," + r.rows[0].data.toString("base64") });
   }
   if (req.method === "POST" && action === "payment_confirm") {
@@ -345,8 +356,8 @@ async function inner(req, res) {
         await client.query("ROLLBACK");
         return res.status(409).json({ ok: false, error: "Sifariş ödəniş gözləmə mərhələsində deyil." });
       }
-      await creditCashback(client, b.id);
       await client.query("COMMIT");
+      await logEvent(pool, b.id, "admin", "Ödənişi təsdiqlədi", null);
       return res.status(200).json({ ok: true, status: "confirmed" });
     } catch (e) {
       await client.query("ROLLBACK").catch(function () {});
@@ -373,6 +384,7 @@ async function inner(req, res) {
       }
       await client.query("delete from order_receipts where order_id = $1", [String(b.id)]);
       await client.query("COMMIT");
+      await logEvent(pool, b.id, "admin", "Çeki rədd etdi", reason);
       return res.status(200).json({ ok: true, status: "awaiting_payment" });
     } catch (e) {
       await client.query("ROLLBACK").catch(function () {});
@@ -599,7 +611,10 @@ async function inner(req, res) {
     await expireUnpaid(pool);
     await SEC.ensure(pool);
     const PAYCOLS = `o.pay_info, o.pay_reject_reason,
-                exists (select 1 from order_receipts rc where rc.order_id = o.id::text) as has_receipt,`;
+                exists (select 1 from order_receipts rc where rc.order_id = o.id::text) as has_receipt,
+                (select string_agg(distinct left(h2.order_id, 8), ', ') from receipt_hashes h1
+                   join receipt_hashes h2 on h2.hash = h1.hash and h2.order_id <> h1.order_id
+                  where h1.order_id = o.id::text) as dup_of,`;
     let r;
     try {
       r = await pool.query(
@@ -763,6 +778,7 @@ async function inner(req, res) {
       "update orders set delivery_info = $2, updated_at = now() where id = $1 returning id",
       [String(b.id), txt(b.info)]);
     if (!r.rowCount) return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." });
+    await logEvent(pool, b.id, "admin", "Hesab məlumatını yenilədi", null);
     return res.status(200).json({ ok: true });
   }
   // ================= KUPONLAR =================
