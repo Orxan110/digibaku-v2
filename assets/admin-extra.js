@@ -71,7 +71,8 @@
     return t >= Date.now() - days * 86400000;
   }
   function matches(o) {
-    if (F.status !== "all" && o.status !== F.status) return false;
+    if (F.status === "attention") { if (o.status !== "pending" && o.status !== "payment_review") return false; }
+    else if (F.status !== "all" && o.status !== F.status) return false;
     if (!inPeriod(o)) return false;
     var q = F.q.trim().toLowerCase();
     if (!q) return true;
@@ -101,13 +102,14 @@
     var counts = { all: ORDERS.length };
     STATUSES.forEach(function (s) { counts[s] = 0; });
     ORDERS.forEach(function (o) { if (counts[o.status] != null) counts[o.status]++; });
-    var all = ["all"].concat(STATUSES);
+    counts.attention = (counts.pending || 0) + (counts.payment_review || 0);
+    var all = ["all", "attention"].concat(STATUSES);
     return all.map(function (s) {
       var on = F.status === s;
       return '<button type="button" data-chip="' + s + '" style="border:1px solid ' + (on ? "#d4af37" : "#262626") +
         ';background:' + (on ? "#d4af37" : "#111") + ';color:' + (on ? "#000" : "#f5f5f5") +
         ';border-radius:999px;padding:7px 12px;font-size:13px;cursor:pointer;font-weight:' + (on ? "700" : "400") + '">' +
-        (s === "all" ? "Hamısı" : LABELS[s]) + " (" + counts[s] + ")</button>";
+        (s === "all" ? "Hamısı" : (s === "attention" ? "⚡ Diqqət tələb edən" : LABELS[s])) + " (" + counts[s] + ")</button>";
     }).join("");
   }
 
@@ -123,7 +125,8 @@
     if (o.status === "pending") {
       flow = '<div style="' + BOX + '">' + (Number(o.total) > 0
         ? '<label class="muted" style="font-size:12px">Müştəriyə göndəriləcək ödəniş məlumatı (kart nömrəsi, ad, məbləğ...)</label>' +
-          '<textarea data-pay="' + esc(o.id) + '" rows="3" placeholder="Məs: 4169 XXXX XXXX XXXX · Ad Soyad · ' + fmt(o.total) + ' AZN" style="' + INP + ';resize:vertical;margin:6px 0"></textarea>'
+          '<textarea data-pay="' + esc(o.id) + '" rows="3" placeholder="Məs: 4169 XXXX XXXX XXXX · Ad Soyad (məbləği müştəri özü görür: ' + fmt(o.total) + ' AZN)" style="' + INP + ';resize:vertical;margin:6px 0"></textarea>' +
+          (lastPayInfo() ? '<button type="button" class="btn" data-lastcard="' + esc(o.id) + '" style="margin-bottom:8px">↺ Son kartı doldur</button>' : "")
         : '<p class="muted" style="font-size:13px;margin:0 0 6px">Məbləğ 0 AZN (balansla ödənilib): ödəniş mərhələsi yoxdur.</p>') +
         '<button type="button" class="btn gold" data-approve="' + esc(o.id) + '" style="width:100%">✔ Sifarişi təsdiqlə' +
         (Number(o.total) > 0 ? " və ödəniş məlumatını göndər" : "") + "</button></div>";
@@ -167,6 +170,12 @@
       '<button type="button" class="btn" data-savenote="' + esc(o.id) + '" style="margin-top:6px">💾 Qeydi saxla</button>' +
       '<textarea data-dlv="' + esc(o.id) + '" rows="3" placeholder="Müştəriyə görünəcək hesab məlumatı (login / parol). «Hazırdır» olanda orders səhifəsində çıxır..." style="' + INP + ';resize:vertical;margin-top:12px">' + esc(o.delivery_info || "") + "</textarea>" +
       '<button type="button" class="btn gold" data-savedlv="' + esc(o.id) + '" style="margin-top:6px">🔑 Hesab məlumatını saxla</button></div>';
+  }
+
+  // Ən son göndərilmiş ödəniş məlumatı (siyahı yeni-dən köhnəyə sıralanıb)
+  function lastPayInfo() {
+    for (var i = 0; i < ORDERS.length; i++) if (ORDERS[i].pay_info) return ORDERS[i].pay_info;
+    return "";
   }
 
   function findOrder(id) {
@@ -218,6 +227,9 @@
         b.disabled = true;
         if (await setStatus(id, NEXT[o.status])) drawOrders();
         else b.disabled = false;
+      } else if ((id = b.getAttribute("data-lastcard"))) {
+        var lt = box.querySelector('textarea[data-pay="' + id + '"]');
+        if (lt) { lt.value = lastPayInfo(); lt.focus(); }
       } else if ((id = b.getAttribute("data-approve"))) {
         var ot = findOrder(id);
         var pt = box.querySelector('textarea[data-pay="' + id + '"]');

@@ -507,7 +507,7 @@
   var page = (location.pathname.split("/").pop()||"index.html");
   var navItems = [
     {href:"index.html",k:"home",i:"⌂"},{href:"products.html",k:"products",i:"▦"},
-    {href:"cart.html",k:"cart",i:"🛒",badge:true},{href:"orders.html",k:"orders",i:"☰"},{href:"profile.html",k:"profile",i:"◉"}
+    {href:"cart.html",k:"cart",i:"🛒",badge:true},{href:"orders.html",k:"orders",i:"☰",obadge:true},{href:"profile.html",k:"profile",i:"◉"}
   ];
 
   var FAB_CSS = ".fab{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:none;box-shadow:0 6px 18px rgba(0,0,0,.45);padding:0;color:#fff}" +
@@ -574,7 +574,7 @@
     el.className="bottom-nav";
     el.innerHTML = navItems.map(function(n){
       var active = (page===n.href)?' class="active"':'';
-      var b = n.badge ? '<span class="badge" id="cartBadge">0</span>' : '';
+      var b = n.badge ? '<span class="badge" id="cartBadge">0</span>' : (n.obadge ? '<span class="badge" id="ordBadge" style="display:none;background:#ef4444;color:#fff">0</span>' : '');
       return '<a href="'+n.href+'"'+active+'><span class="ico">'+n.i+'</span><span>'+DB.t(n.k)+b+'</span></a>';
     }).join("");
   }
@@ -670,6 +670,20 @@
   function updateCartBadge(){ var b=document.getElementById("cartBadge"); if(b) b.textContent=DB.cart.count(); }
   window.addEventListener("cart-changed", updateCartBadge);
 
+  // Sifarişlər nişanı: ödəniş gözləyən + yeni hazır olan (hələ baxılmamış) sifarişlərin sayı
+  function refreshOrderBadge(){
+    var b=document.getElementById("ordBadge");
+    if(!b || !window.DBApi || !hasAuthHint()) return;
+    DBApi.get("/api/orders?summary=1").then(function(r){
+      if(!r || !r.ok || !r.data) return;
+      var seen=[]; try{ seen=JSON.parse(localStorage.getItem("digibaku_seen_ready")||"[]"); }catch(e){}
+      var fresh=(r.data.ready||[]).filter(function(id){ return seen.indexOf(id)<0; }).length;
+      var n=(r.data.awaiting||0)+fresh;
+      b.textContent=n; b.style.display=n?"":"none";
+    }).catch(function(){});
+  }
+  window.DigiRefreshOrderBadge=refreshOrderBadge;
+
   async function authState(){
     if(!window.DigiAuth) return;
     var r = await DigiAuth.getSession();
@@ -679,6 +693,7 @@
       setAuthHint(true);
       if(a && !(a.querySelector('a[href="profile.html"]'))) a.innerHTML=authLinksHtml(true);
       if(window.DigiBalance) DigiBalance.refresh();
+      refreshOrderBadge();
     } else {
       setAuthHint(false);
       if(window.DigiBalance) DigiBalance.clear();
