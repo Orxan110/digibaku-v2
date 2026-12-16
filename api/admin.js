@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const { pool } = require("./_db");
 const AUTH = require("./_auth");
 const { ensureDiscountTable } = require("../lib/pricing");
-const { ensureCustomerTables, creditCashback, reverseOrder, ensurePaymentSchema } = require("../lib/customers");
+const { ensureCustomerTables, creditCashback, reverseOrder, ensurePaymentSchema, expireUnpaid } = require("../lib/customers");
 const { expiringSql } = require("../lib/subs");
 const SEC = require("../lib/security");
 
@@ -307,7 +307,7 @@ async function inner(req, res) {
         }
         status = "awaiting_payment";
         await client.query(
-          "update orders set status = $2, pay_info = $3, pay_reject_reason = null, updated_at = now() where id = $1",
+          "update orders set status = $2, pay_info = $3, pay_reject_reason = null, pay_approved_at = now(), updated_at = now() where id = $1",
           [String(b.id), status, payInfo]);
       } else {
         // Tam balansla ödənilib: ödəniş mərhələsi yoxdur
@@ -365,7 +365,7 @@ async function inner(req, res) {
     try {
       await client.query("BEGIN");
       const r = await client.query(
-        `update orders set status = 'awaiting_payment', pay_reject_reason = $2, updated_at = now()
+        `update orders set status = 'awaiting_payment', pay_reject_reason = $2, pay_approved_at = now(), updated_at = now()
          where id = $1 and status = 'payment_review' returning id`, [String(b.id), reason]);
       if (!r.rowCount) {
         await client.query("ROLLBACK");
@@ -596,6 +596,7 @@ async function inner(req, res) {
     await ensureNoteCol();
     await ensureDeliveryCol();
     await ensurePaymentSchema(pool);
+    await expireUnpaid(pool);
     await SEC.ensure(pool);
     const PAYCOLS = `o.pay_info, o.pay_reject_reason,
                 exists (select 1 from order_receipts rc where rc.order_id = o.id::text) as has_receipt,`;
@@ -616,6 +617,7 @@ async function inner(req, res) {
   }
 
   if (req.method === "GET" && action === "new_count") {
+    await expireUnpaid(pool);
     const r = await pool.query(
       `select count(*) filter (where status in ('pending', 'payment_review'))::int as pending,
               count(*)::int as total, max(created_at) as last

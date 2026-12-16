@@ -2,7 +2,7 @@ const { pool, getUserId } = require("./_db");
 const { rateLimit, sameOrigin, clientIp } = require("./_auth");
 const SEC = require("../lib/security");
 const { activeDiscounts, unitPrice } = require("../lib/pricing");
-const { ensureCustomerTables, ensurePaymentSchema } = require("../lib/customers");
+const { ensureCustomerTables, ensurePaymentSchema, reverseOrder, expireUnpaid, PAY_HOURS } = require("../lib/customers");
 
 const MONTHS = [1, 2, 3, 6, 12];
 const BAD_COUPON = "Kupon etibarsızdır və ya müddəti bitib.";
@@ -121,11 +121,22 @@ module.exports = async function handler(req, res) {
     await ensureSchema();
 
     if (req.method === "GET") {
+      await expireUnpaid(pool);
+      // Qısa xülasə (saytın aşağı menyusundakı bildiriş nişanı üçün)
+      if (req.query && req.query.summary) {
+        const a = await pool.query(
+          "select count(*)::int as n from orders where user_id = $1 and status = 'awaiting_payment'", [userId]);
+        const rd = await pool.query(
+          `select id from orders where user_id = $1 and status = 'completed'
+             and updated_at > now() - interval '7 days' order by updated_at desc limit 20`, [userId]);
+        return res.status(200).json({ ok: true, awaiting: a.rows[0].n, ready: rd.rows.map(function (x) { return String(x.id); }) });
+      }
       const r = await pool.query(
         `select id, total, status, items, created_at, discount_amount, coupon_code, balance_used,
                 case when status = 'completed' then delivery_info end as delivery_info,
                 case when status in ('awaiting_payment', 'payment_review') then pay_info end as pay_info,
-                case when status = 'awaiting_payment' then pay_reject_reason end as pay_reject_reason,
+                case when status in ('awaiting_payment', 'cancelled') then pay_reject_reason end as pay_reject_reason,
+                case when status = 'awaiting_payment' then coalesce(pay_approved_at, updated_at) + interval '${PAY_HOURS} hours' end as pay_deadline,
                 exists (select 1 from order_receipts r where r.order_id = orders.id::text) as has_receipt
          from orders
          where user_id = $1 order by created_at desc limit 100`, [userId]);
@@ -139,6 +150,35 @@ module.exports = async function handler(req, res) {
         return res.status(403).json({ ok: false, error: "Hesabınız bloklanıb. Dəstək ilə əlaqə saxlayın." });
       }
       const b = body(req);
+
+      // Müştəri öz sifarişini ləğv edir (yalnız ödənişdən əvvəl)
+      if (b.cancel_for) {
+        if (!(await rateLimit("cancel:" + userId, 10, 3600))) {
+          return res.status(429).json({ ok: false, error: "Çox cəhd edildi. Bir az sonra yenidən yoxlayın." });
+        }
+        const oid = String(b.cancel_for);
+        if (!/^[0-9a-fA-F-]{8,40}$/.test(oid)) return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." });
+        const cl = await pool.connect();
+        try {
+          await cl.query("BEGIN");
+          const o = await cl.query("select status from orders where id = $1 and user_id = $2 for update", [oid, userId]);
+          if (!o.rowCount) { await cl.query("ROLLBACK"); return res.status(404).json({ ok: false, error: "Sifariş tapılmadı." }); }
+          if (o.rows[0].status !== "pending" && o.rows[0].status !== "awaiting_payment") {
+            await cl.query("ROLLBACK");
+            return res.status(409).json({ ok: false, error: "Bu mərhələdə sifarişi ləğv etmək olmur. Dəstək ilə əlaqə saxlayın." });
+          }
+          await cl.query(
+            "update orders set status = 'cancelled', pay_reject_reason = 'Müştəri ləğv etdi', updated_at = now() where id = $1", [oid]);
+          await reverseOrder(cl, oid);
+          await cl.query("COMMIT");
+          return res.status(200).json({ ok: true });
+        } catch (e) {
+          await cl.query("ROLLBACK").catch(function () {});
+          throw e;
+        } finally {
+          cl.release();
+        }
+      }
 
       // Çek yükləmə: müştəri ödəniş etdikdən sonra çekin şəklini göndərir
       if (b.receipt_for) {
