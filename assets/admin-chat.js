@@ -265,6 +265,8 @@
     } catch (e) {}
   }
   function nBeep() {
+    // Ortaq səs konteksti (admin-extra.js): telefonda/fonda da bloklanmasın deyə
+    if (window.ADSound) { window.ADSound.chime(); return; }
     try {
       nUnlock();
       if (!actx) return;
@@ -330,6 +332,12 @@
     chatTitle();
     if (lastUnread !== null && n > lastUnread) {
       nBeep();
+      if (window.ADSound) {
+        window.ADSound.toast("💬 Yeni çat mesajı gəldi! – baxmaq üçün toxun", function () {
+          var cb = document.querySelector('#nav [data-sec="chat"]');
+          if (cb) cb.click();
+        });
+      }
       showMsg("💬 Yeni çat mesajı gəldi! «Çat» bölməsinə baxın.");
       try {
         if ("Notification" in window && Notification.permission === "granted") {
@@ -339,7 +347,8 @@
     }
     lastUnread = n;
   }
-  setInterval(chatPoll, 10000);
+  setInterval(chatPoll, 8000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) chatPoll(); });
   setTimeout(chatPoll, 3000);
 
   AD.loadChat = loadThreads;

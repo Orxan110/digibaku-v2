@@ -412,10 +412,85 @@
   }
   AD.loadOrdersPro = loadOrdersPro;
 
+  // ---------- BİLDİRİŞ SƏSİ + QIRMIZI XƏBƏRDARLIQ (sifariş və çat üçün ortaq) ----------
+  // Brauzerlər (xüsusən telefon/Safari) səsi yalnız istifadəçi toxunandan sonra buraxır və fonda söndürə bilir.
+  // Ona görə bir ortaq səs konteksti saxlanır, hər toxunuşda "oyadılır"; səs bağlıdırsa qırmızı «Səsi aktiv et» düyməsi çıxır.
+  window.ADSound = (function () {
+    var ctx = null, pill = null, toastEl = null;
+    function Ctor() { return window.AudioContext || window.webkitAudioContext; }
+    function ensure() {
+      try {
+        var K = Ctor();
+        if (!K) return null;
+        if (!ctx) ctx = new K();
+        if (ctx.state === "suspended" || ctx.state === "interrupted") { var pr = ctx.resume(); if (pr && pr.catch) pr.catch(function () {}); }
+      } catch (e) {}
+      return ctx;
+    }
+    function running() { return !!ctx && ctx.state === "running"; }
+    function loggedIn() { try { return !!localStorage.getItem(TOKEN_KEY); } catch (e) { return false; } }
+    function tones(list) {
+      var c = ensure();
+      if (!c || c.state !== "running") { refreshPill(); return false; }
+      var now = c.currentTime;
+      list.forEach(function (n) {
+        var o = c.createOscillator(), g = c.createGain();
+        o.type = "sine"; o.frequency.value = n[0];
+        g.gain.setValueAtTime(0.0001, now + n[1]);
+        g.gain.exponentialRampToValueAtTime(0.25, now + n[1] + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + n[1] + 0.3);
+        o.connect(g); g.connect(c.destination);
+        o.start(now + n[1]); o.stop(now + n[1] + 0.35);
+      });
+      return true;
+    }
+    function chime() { return tones([[880, 0], [1175, 0.14], [880, 0.5], [1175, 0.64]]); }
+    function order() { return tones([[988, 0], [1319, 0.15], [988, 0.5], [1319, 0.65], [1568, 1.0]]); }
+
+    function refreshPill() {
+      if (!document.body) return;
+      var need = loggedIn() && !running();
+      if (need && !pill) {
+        pill = document.createElement("button");
+        pill.type = "button";
+        pill.textContent = "🔔 Səs bağlıdır, aktiv etmək üçün toxun";
+        pill.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:99999;background:#ef4444;color:#fff;border:0;border-radius:999px;padding:9px 14px;font-size:13px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.4);cursor:pointer";
+        pill.onclick = function () { ensure(); setTimeout(function () { if (running()) chime(); refreshPill(); }, 150); };
+        document.body.appendChild(pill);
+      } else if (!need && pill) {
+        pill.remove(); pill = null;
+      }
+    }
+    function toast(text, onClick) {
+      if (!document.body) return;
+      if (toastEl) toastEl.remove();
+      toastEl = document.createElement("div");
+      toastEl.textContent = text + "  ✕";
+      toastEl.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;background:#ef4444;color:#fff;border-radius:12px;padding:12px 18px;font-size:15px;font-weight:700;box-shadow:0 6px 22px rgba(0,0,0,.5);cursor:pointer;max-width:92vw;text-align:center";
+      toastEl.onclick = function () { toastEl.remove(); toastEl = null; if (onClick) onClick(); };
+      document.body.appendChild(toastEl);
+    }
+    function clearToast() { if (toastEl) { toastEl.remove(); toastEl = null; } }
+    function desktopNotify(title, body) {
+      try { if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body: body }); } catch (e) {}
+    }
+    ["click", "touchstart", "keydown"].forEach(function (ev) {
+      document.addEventListener(ev, function () { ensure(); setTimeout(refreshPill, 200); }, true);
+    });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) { ensure(); refreshPill(); } });
+    setInterval(refreshPill, 4000);
+    // Bölməyə keçəndə qırmızı xəbərdarlıq bağlanır
+    document.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("#nav [data-sec]")) clearToast();
+    }, true);
+    return { ensure: ensure, chime: chime, order: order, toast: toast, clearToast: clearToast, desktopNotify: desktopNotify };
+  })();
+
   // ---------- YENİ SİFARİŞ BİLDİRİŞİ ----------
   var baseTitle = "Admin";
-  var lastTotal = null;
+  var lastTotal = null, lastSeen = null;
   var badge = null;
+  var titleT = null, titleOn = false;
 
   function ensureBadge() {
     if (badge && document.body.contains(badge)) return badge;
@@ -426,18 +501,18 @@
     btn.appendChild(badge);
     return badge;
   }
-
-  function beep() {
-    try {
-      var C = window.AudioContext || window.webkitAudioContext;
-      var c = new C();
-      var o = c.createOscillator();
-      var g = c.createGain();
-      o.connect(g); g.connect(c.destination);
-      o.frequency.value = 880; g.gain.value = 0.1;
-      o.start();
-      setTimeout(function () { o.stop(); c.close(); }, 300);
-    } catch (e) {}
+  // Gözləyən sifariş varkən başlıq yanıb-sönür
+  function orderTitle(n) {
+    if (n > 0) {
+      if (titleT) return;
+      titleT = setInterval(function () {
+        titleOn = !titleOn;
+        document.title = titleOn ? "🔔 (" + n + ") Yeni sifariş" : "(" + n + ") " + baseTitle;
+      }, 1500);
+    } else if (titleT) {
+      clearInterval(titleT); titleT = null; titleOn = false;
+      document.title = baseTitle;
+    }
   }
 
   async function pollNow(silent) {
@@ -448,17 +523,31 @@
     try { r = await api("/api/admin?action=new_count"); } catch (e) { return; }
     if (!r || !r.ok) return;
     var d = r.data;
+    var pend = Number(d.pending) || 0;
     var b = ensureBadge();
-    if (b) { b.textContent = d.pending; b.style.display = d.pending ? "" : "none"; }
-    document.title = (d.pending ? "(" + d.pending + ") " : "") + baseTitle;
-    if (lastTotal !== null && d.total > lastTotal && !silent) {
-      beep();
+    if (b) { b.textContent = pend; b.style.display = pend ? "" : "none"; }
+    if (!pend) document.title = baseTitle;
+    orderTitle(pend);
+    // Yeni sifariş: ümumi say artıb VƏ YA ən son sifarişin tarixi yeniləşib (silinmə/ləğv sayı azaltsa belə qaçmasın)
+    var newest = d.last ? new Date(d.last).getTime() : 0;
+    var isNew = lastTotal !== null && !silent &&
+      (Number(d.total) > lastTotal || (newest && lastSeen !== null && newest > lastSeen));
+    if (isNew) {
+      window.ADSound.order();
+      window.ADSound.toast("🔔 Yeni sifariş gəldi! (" + pend + " gözləyir) – baxmaq üçün toxun", function () {
+        var nb = document.querySelector('#nav [data-sec="orders"]');
+        if (nb) nb.click();
+      });
+      window.ADSound.desktopNotify("DigiBaku sifariş", "Yeni sifariş gəldi (" + pend + " gözləyir)");
       showMsg("🔔 Yeni sifariş gəldi! Siyahını yeniləmək üçün «Sifarişlər» düyməsinə basın.");
     }
-    lastTotal = d.total;
+    lastTotal = Number(d.total);
+    if (newest) lastSeen = newest;
   }
-  setInterval(pollNow, 60000);
+  setInterval(pollNow, 20000);
   setTimeout(pollNow, 2500);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) pollNow(); });
+  window.addEventListener("focus", function () { pollNow(); });
 
   // ---------- ALƏTLƏR: toplu qiymət + məhsul idarəsi ----------
   var PRODS = [];
