@@ -138,7 +138,13 @@ async function runBot(threadId, text, lang, ip) {
   // 1) Claude ilə sərbəst söhbət; 2) açar yoxdursa / xəta olarsa qayda əsaslı bot
   let answer = aiOk ? await aiReply(pool, threadId, text, lang) : null;
   if (!answer) {
-    answer = await botReply(pool, text, lang);
+    let hist = [];
+    try {
+      const h = await pool.query(
+        "select sender, body from chat_messages where thread_id = $1 order by id desc limit 8", [threadId]);
+      hist = h.rows.reverse();
+    } catch (e) { hist = []; }
+    answer = await botReply(pool, text, lang, hist);
     const prev = await pool.query("select 1 from chat_messages where thread_id = $1 and is_bot = true limit 1", [threadId]);
     const t = BOT_TX[lang] || BOT_TX.az;
     if (!prev.rowCount) answer += "\n\n" + t.offline;
@@ -146,7 +152,7 @@ async function runBot(threadId, text, lang, ip) {
   const m = await pool.query(
     `insert into chat_messages (thread_id, sender, body, is_bot) values ($1, 'admin', $2, true)
      returning id::int as id, sender, body, created_at, is_bot`,
-    [threadId, answer.slice(0, 1900)]);
+    [threadId, answer.length > 1900 ? answer.slice(0, 1900).replace(/\s+\S*$/, "") : answer]);
   await pool.query("update chat_threads set last_message_at = now() where id = $1", [threadId]);
   return m.rows[0];
 }

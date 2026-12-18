@@ -14,10 +14,69 @@ function clip(s, n) {
 }
 function money(n) { return Number(n).toFixed(2) + " AZN"; }
 
+// Mətni axtarış üçün sadələşdirir (diakritik, böyük/kiçik hərf). "İ" hərfi kiçildəndə yaranan birləşdirici nöqtə silinir.
+function norm(s) {
+  return String(s || "").toLowerCase().replace(/\u0307/g, "")
+    .replace(/ə/g, "e").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ü/g, "u")
+    .replace(/ş/g, "s").replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ё/g, "е")
+    .replace(/[^a-z0-9а-я\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+function toks(s) { return norm(s).split(" ").filter(function (w) { return w.length >= 3; }); }
+
+// Admin mətnlərindəki "---" (qısa/ətraflı ayırıcısı) çatda boş sətirə çevrilir
+function flat(s) { return String(s == null ? "" : s).replace(/\n?\s*-{3,}\s*\n?/g, "\n\n").trim(); }
+
+// Cavabı cümlə sonunda kəsir, yarımçıq kart/keçid qalmasın
+function cut(s, n) {
+  s = String(s || "");
+  if (s.length <= n) return s;
+  let t = s.slice(0, n);
+  const i = Math.max(t.lastIndexOf(". "), t.lastIndexOf("! "), t.lastIndexOf("? "), t.lastIndexOf("\n"));
+  if (i > n * 0.6) t = t.slice(0, i + 1);
+  else { const sp = t.lastIndexOf(" "); if (sp > n * 0.6) t = t.slice(0, sp); }
+  return t.replace(/\{\{[^}]*$/, "").replace(/\[[^\]]*\]\([^)]*$/, "").replace(/\[[^\]]*$/, "").trim();
+}
+
+async function safeRows(pool, sql) {
+  try { return (await pool.query(sql)).rows; } catch (e) { return []; }
+}
+
+// Müştəri konkret məhsul barədə danışanda modelə verilən TAM məlumat bloku
+function variants(row, field, max) {
+  const out = [];
+  ["az", "ru", "en"].forEach(function (l) {
+    const v = flat(row && row[field + "_" + l]);
+    if (v && out.indexOf(v) < 0) out.push((l === "az" ? "" : "(" + l.toUpperCase() + ") ") + clip(v, max));
+  });
+  return out.join("\n");
+}
+function productDetail(r, prices, c, faqs, catName) {
+  const L = ["=== MƏHSUL: " + (r.name_az || r.name_en) + " (slug: " + r.slug + ") ==="];
+  if (catName[r.category_key]) L.push("Kateqoriya: " + catName[r.category_key]);
+  L.push("Qiymətlər: " + (prices.join(", ") || "yoxdur"));
+  const desc = variants(r, "description", 600);
+  if (desc) L.push("Təsvir:\n" + desc);
+  const feats = (r.features_az || []).slice(0, 12).join("; ");
+  if (feats) L.push("Xüsusiyyətlər: " + clip(feats, 700));
+  const about = variants(c, "about", 1500);
+  if (about) L.push("Məhsul haqqında (admin mətni):\n" + about);
+  const usage = variants(c, "usage", 1800);
+  L.push(usage ? "İSTİFADƏ QAYDALARI (admin mətni, müştəriyə bunun əsasında izah et):\n" + usage
+                : "İSTİFADƏ QAYDALARI: bu məhsul üçün admin hələ yazmayıb. Yalnız ümumi qaydanı de: sifariş təsdiqləndikdən sonra operator aktivləşdirmə və istifadəni WhatsApp-da izah edir. Konkret addım uydurma.");
+  const howto = variants(c, "howto", 900);
+  if (howto) L.push("Necə sifariş etmək (admin mətni):\n" + howto);
+  if (faqs.length) {
+    L.push("Bu məhsulun FAQ-ları:\n" + faqs.slice(0, 12).map(function (f) {
+      return "- S: " + clip(f.question, 200) + " C: " + clip(f.answer, 500);
+    }).join("\n"));
+  }
+  return L.join("\n");
+}
+
 async function loadContext(pool) {
   const prods = await pool.query(
     `select p.product_key, p.slug, p.name_az, p.name_ru, p.name_en, p.category_key,
-            p.description_az, p.description_en, p.features_az,
+            p.description_az, p.description_ru, p.description_en, p.features_az, p.features_ru, p.features_en,
             pp.price_1_month, pp.price_2_month, pp.price_3_month, pp.price_6_month, pp.price_12_month,
             pp.sale_1_price, pp.sale_2_price, pp.sale_3_price, pp.sale_6_price, pp.sale_12_price,
             pp.sale_1_active, pp.sale_2_active, pp.sale_3_active, pp.sale_6_active, pp.sale_12_active
@@ -25,17 +84,32 @@ async function loadContext(pool) {
      where p.active = true order by p.sort_order, p.name_az limit 80`);
   const cats = await pool.query("select key, name_az from categories where active = true");
   const faqs = await pool.query(
-    `select f.question, f.answer, f.language, p.slug as product_slug
+    `select f.question, f.answer, f.language, f.product_key, p.slug as product_slug
      from site_faqs f left join site_products p on p.product_key = f.product_key
-     where f.active = true order by f.sort_order limit 150`);
+     where f.active = true order by f.sort_order limit 300`);
   let settings = {};
   try {
     const s = await pool.query("select value from site_settings where key = 'general'");
     settings = (s.rows[0] && s.rows[0].value) || {};
   } catch (e) { settings = {}; }
 
+  // Hər məhsulun admin paneldə yazılmış "haqqında / istifadə qaydaları / necə sifariş" mətnləri
+  const contentRows = await safeRows(pool,
+    "select product_key, about_az, about_ru, about_en, usage_az, usage_ru, usage_en, howto_az, howto_ru, howto_en from product_content");
+  const content = {};
+  contentRows.forEach(function (r) { content[r.product_key] = r; });
+  // Ümumi səhifə mətnləri (qaydalar, haqqımızda, şərtlər)
+  const pageRows = await safeRows(pool, "select key, value from site_settings where key in ('page_rules','page_about','page_terms')");
+  const pages = {};
+  pageRows.forEach(function (r) { pages[r.key] = r.value || {}; });
+
   const catName = {};
   cats.rows.forEach(function (c) { catName[c.key] = c.name_az; });
+  const faqByKey = {};
+  faqs.rows.forEach(function (f) {
+    if (!f.product_key) return;
+    (faqByKey[f.product_key] = faqByKey[f.product_key] || []).push(f);
+  });
 
   const cards = {};
   const items = [];
@@ -57,7 +131,10 @@ async function loadContext(pool) {
     const feats = (r.features_az || []).slice(0, 4).join("; ");
     if (minP !== null) {
       cards[r.slug] = { name: r.name_az || r.name_en || r.slug, min: minP };
-      items.push({ slug: r.slug, name: r.name_az || r.name_en || r.slug, cat: catName[r.category_key] || "", opts: opts });
+      items.push({
+        slug: r.slug, name: r.name_az || r.name_en || r.slug, cat: catName[r.category_key] || "", opts: opts,
+        names: [r.name_az, r.name_ru, r.name_en], detail: productDetail(r, prices, content[r.product_key], faqByKey[r.product_key] || [], catName)
+      });
     }
     return "- slug: " + r.slug + " | ad: " + (r.name_az || r.name_en) +
       (r.name_ru ? " | ad (RU): " + r.name_ru : "") +
@@ -79,7 +156,21 @@ async function loadContext(pool) {
   const wa = String(settings.whatsapp || "").replace(/\D/g, "");
   if (wa) hours.push("WhatsApp linki: https://wa.me/" + wa);
 
-  return { productLines: productLines, faqLines: faqLines, contact: hours, cards: cards, items: items };
+  // Ümumi qaydalar (admin parametrləri və səhifələr)
+  const general = [];
+  ["az", "ru", "en"].forEach(function (l) {
+    if (settings["delivery_time_" + l]) general.push("Çatdırılma/hazırlanma vaxtı (" + l.toUpperCase() + "): " + clip(settings["delivery_time_" + l], 300));
+  });
+  const ut = variants(settings, "usage_terms", 1500);
+  if (ut) general.push("Ümumi istifadə şərtləri (admin mətni):\n" + ut);
+  const rules = variants(pages.page_rules, "body", 2200);
+  if (rules) general.push("Sifariş və xidmət qaydaları səhifəsi (rules.html):\n" + rules);
+  const terms = variants(pages.page_terms, "body", 1200);
+  if (terms) general.push("İstifadə şərtləri səhifəsi (terms.html):\n" + terms);
+  const about = variants(pages.page_about, "body", 800);
+  if (about) general.push("Haqqımızda səhifəsi (about.html):\n" + about);
+
+  return { productLines: productLines, faqLines: faqLines, contact: hours, cards: cards, items: items, general: general };
 }
 
 
@@ -110,6 +201,58 @@ function budgetLines(ctx, budget) {
   return out.slice(0, 12);
 }
 
+// Mesajda adı çəkilən məhsulları tapır: tam ad uyğunluğu və ya nadir (az məhsulda keçən) sözlər
+function matchSlugs(ctx, n) {
+  const msgTok = toks(n);
+  if (!msgTok.length) return [];
+  const df = {};
+  ctx.items.forEach(function (it) {
+    const seen = {};
+    it.names.concat([it.slug]).forEach(function (x) { toks(x).forEach(function (w) { seen[w] = true; }); });
+    Object.keys(seen).forEach(function (w) { df[w] = (df[w] || 0) + 1; });
+  });
+  const scored = ctx.items.map(function (it) {
+    let score = 0;
+    it.names.map(norm).filter(Boolean).forEach(function (f) {
+      if (f.length >= 4 && (" " + n + " ").indexOf(" " + f + " ") >= 0) score += 5;
+    });
+    const own = {};
+    it.names.concat([it.slug]).forEach(function (x) { toks(x).forEach(function (w) { own[w] = true; }); });
+    msgTok.forEach(function (w) {
+      if (own[w] && (df[w] || 0) <= 2) score += 2;
+      else if (own[w]) score += 0.5;
+    });
+    return { slug: it.slug, score: score };
+  }).filter(function (x) { return x.score >= 2; }).sort(function (a, b) { return b.score - a.score; });
+  if (!scored.length) return [];
+  const top = scored[0].score;
+  return scored.filter(function (x) { return x.score >= top - 0.01; }).slice(0, 2).map(function (x) { return x.slug; });
+}
+
+// Əvvəlki cavablarda göstərilmiş məhsul kartlarının slug-ları (yalnız 1–2 kart varsa, siyahı qeyri-müəyyəndir)
+function cardSlugs(text) {
+  const out = [];
+  String(text || "").replace(/\{\{p\|([^|}]*)\|/g, function (m, slug) {
+    let sl = String(slug || "").trim();
+    try { sl = decodeURIComponent(sl); } catch (e) {}
+    if (sl && out.indexOf(sl) < 0) out.push(sl);
+    return m;
+  });
+  return out.length <= 2 ? out : [];
+}
+
+// Söhbətdə ən son danışılan məhsul(lar): "istifadə qaydası necədir?" kimi mesajda ad olmasa da kontekstdən tapılır
+function findProducts(ctx, messages) {
+  const out = [];
+  for (let i = messages.length - 1; i >= 0 && out.length < 2; i--) {
+    const m = messages[i];
+    const slugs = m.role === "user" ? matchSlugs(ctx, norm(m.content)) : cardSlugs(m.content);
+    slugs.forEach(function (sl) { if (out.indexOf(sl) < 0 && out.length < 2) out.push(sl); });
+    if (out.length) break;
+  }
+  return out;
+}
+
 function systemPrompt(ctx, lang, extra) {
   return [
     "Sən DigiBaku-nun çatında müştərilərlə yazışan satış məsləhətçisisən. Adi, səmimi, mehriban bir insan kimi yazırsan: qısa, canlı, təbii. Rəsmi və robot dili işlətmirsən.",
@@ -127,7 +270,7 @@ function systemPrompt(ctx, lang, extra) {
     "",
     "ÜSLUB:",
     "- Müştərinin yazdığı dildə cavab ver (Azərbaycan, rus və ya ingilis). Dili təyin etmək mümkün deyilsə, " + LANG_NAME[lang] + " istifadə et. Azərbaycan dilində “sən” ilə müraciət et, müştəri “siz” yazırsa “siz”ə keç.",
-    "- Mesajlar qısa olsun: adətən 1–3 cümlə. Uzun paraqraf, başlıq, qalın şrift və uzun siyahı yazma. Emoji çox lazım olsa 1 dənə, əks halda yox.",
+    "- Mesajlar qısa olsun: adətən 1–3 cümlə. Uzun paraqraf, başlıq, qalın şrift və uzun siyahı yazma. Emoji çox lazım olsa 1 dənə, əks halda yox. İSTİSNA: istifadə qaydası, aktivləşdirmə və ya sifariş addımları soruşulanda 3–6 qısa nömrələnmiş addımla izah et.",
     "- Hər mesajda yenidən salam vermə, eyni cümləni təkrarlama. Əvvəlki mesajları xatırla. Ad bəllidirsə, arabir istifadə et.",
     "- Gündəlik və ya mövzudan kənar suallara (nə var nə yox, qısa məsləhət) mehriban və qısa cavab ver, sonra yumşaq şəkildə söhbəti müştərinin ehtiyacına qaytar. Zərərli və qanunsuz istəklərdən nəzakətlə imtina et.",
     "",
@@ -164,12 +307,15 @@ function systemPrompt(ctx, lang, extra) {
     "",
     "QİYMƏT VƏ DETAL: Qiymət, endirim, müddət, ödəniş üsulu, çatdırılma vaxtı və texniki detalları YALNIZ aşağıdakı sayt məlumatına görə de. Məlumatda olmayanı UYDURMA. Bilmədikdə operatorun dəqiq cavab verəcəyini de və WhatsApp linkini ver.",
     "",
+    "İSTİFADƏ QAYDASI VƏ MƏHSUL SUALLARI: müştəri məhsulun necə işlədiyini, aktivləşdirilməsini, nələri əhatə etdiyini, müddətini və ya şərtlərini soruşanda aşağıdakı “SEÇİLMİŞ MƏHSUL” blokundakı admin mətnlərinə (istifadə qaydaları, haqqında, FAQ) əsaslan və addım-addım, sadə dildə izah et. Orada olmayan addım, şərt, zəmanət, müddət və ya texniki detalı UYDURMA: “bu hissəni operator dəqiq deyəcək” de və WhatsApp linkini ver. Məhsul bəlli deyilsə, hansı məhsul olduğunu soruş (1–2 uyğun kart göstərə bilərsən). Cavabdan sonra əlavə kömək təklif et.",
+    "",
     "FORMAT (çatda düzgün görünməsi üçün):",
     "- Məhsul təklif edəndə kart formatı: {{p|slug|Məhsulun adı|başlanğıc 9.99 AZN}}. slug yalnız aşağıdakı siyahıdakı dəqiq slug olmalıdır. Hər kartı ayrı sətirdə yaz.",
     "- Keçid üçün: [yazı](products.html), [yazı](faq.html), [yazı](cart.html), [yazı](contact.html) və ya [WhatsApp-da yaz](https://wa.me/nömrə).",
     "- Xam URL, HTML və ya kod yazma (kod lazım olsa, kod bloku kimi yaz). Sadə mətn və ya siyahı işlət.",
     "",
     extra || "",
+    ctx.general && ctx.general.length ? "ÜMUMİ QAYDALAR VƏ SƏHİFƏ MƏTNLƏRİ (admin tərəfindən yazılıb, yalnız bunlara əsaslan):\n" + ctx.general.join("\n\n") + "\n" : "",
     "SAYT MƏLUMATI:",
     "Məhsullar:",
     ctx.productLines.length ? ctx.productLines.join("\n") : "- hazırda aktiv məhsul yoxdur",
@@ -263,6 +409,15 @@ async function aiReply(pool, threadId, text, langIn) {
     if (visitorMsgs.length <= 1 && messages.length <= 1) {
       parts.push("DİQQƏT: bu yeni müştəridir, ilk mesajdır. Qısa salam ver, sualına cavab ver və nə axtardığını/büdcəsini soruş.");
     }
+    // Söhbətdə danışılan məhsulun tam məlumatı (istifadə qaydaları, FAQ və s.)
+    const focus = findProducts(ctx, messages);
+    if (focus.length) {
+      const blocks = ctx.items.filter(function (it) { return focus.indexOf(it.slug) >= 0; })
+        .map(function (it) { return it.detail; });
+      if (blocks.length) {
+        parts.push("SEÇİLMİŞ MƏHSUL (müştəri bu məhsul barədə danışır; ona aid suallara əsasən bu bloka görə cavab ver, məlumat yoxdursa operatora yönləndir):\n" + blocks.join("\n\n"));
+      }
+    }
     const budget = findBudget(messages);
     if (budget) {
       const fit = budgetLines(ctx, budget);
@@ -272,17 +427,23 @@ async function aiReply(pool, threadId, text, langIn) {
     }
     const system = systemPrompt(ctx, lang, parts.join("\n\n"));
 
-    const ctrl = new AbortController();
-    const timer = setTimeout(function () { ctrl.abort(); }, 15000);
+    // Provayder zənciri: əvvəl Gemini, uğursuz olarsa Claude (hər ikisinin açarı varsa)
+    const started = Date.now();
+    const chain = [];
+    if (gKey) chain.push(function (sig) { return callGemini(gKey, system, messages, sig); });
+    if (cKey) chain.push(function (sig) { return callClaude(cKey, system, messages, sig); });
     let out = "";
-    try {
-      out = gKey ? await callGemini(gKey, system, messages, ctrl.signal)
-                 : await callClaude(cKey, system, messages, ctrl.signal);
-    } finally {
-      clearTimeout(timer);
+    for (let i = 0; i < chain.length && !out; i++) {
+      const left = 20000 - (Date.now() - started);
+      if (left < 3000) break;
+      const ctrl = new AbortController();
+      const timer = setTimeout(function () { ctrl.abort(); }, Math.min(10000, left));
+      try { out = await chain[i](ctrl.signal); }
+      catch (e) { console.error("ai provider " + i + ":", e && e.message); out = ""; }
+      finally { clearTimeout(timer); }
     }
     const fixed = out ? fixCards(out, ctx, lang) : "";
-    return fixed ? fixed.slice(0, 1900) : null;
+    return fixed ? cut(fixed, 1900) : null;
   } catch (e) {
     console.error("ai reply:", e && e.message);
     return null;

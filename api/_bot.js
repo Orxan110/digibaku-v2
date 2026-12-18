@@ -8,7 +8,7 @@ const STOP = ["haqqinda", "melumat", "lazimdir", "isteyirem", "istiyirem", "nece
   "bilmek", "barede", "about", "please", "want", "need", "this", "that", "with", "what", "have", "tell", "меня", "хочу", "нужно", "пожалуйста"];
 
 function norm(s) {
-  return String(s || "").toLowerCase()
+  return String(s || "").toLowerCase().replace(/\u0307/g, "")
     .replace(/ə/g, "e").replace(/ı/g, "i").replace(/ö/g, "o").replace(/ü/g, "u")
     .replace(/ş/g, "s").replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ё/g, "е")
     .replace(/[^a-z0-9а-я\s]/g, " ").replace(/\s+/g, " ").trim();
@@ -34,6 +34,8 @@ const KW = {
   pay: ["odenis", "odeme", "kart", "payment", "pay ", "оплат", "bank", "kartla", "nagd"],
   contact: ["elaqe", "nomre", "whatsapp", "vatsap", "telefon", "is saat", "iw saat", "saat", "hours", "contact", "phone", "связ", "контакт", "телефон", "время работы", "график"],
   list: ["mehsul", "teklif", "tovsiye", "mesvere", "hansi", "ne var", "siyahi", "kataloq", "xidmet", "kampaniya", "endirim", "products", "recommend", "suggest", "catalog", "discount", "sale", "товар", "посоветуй", "рекоменд", "что есть", "каталог", "услуг", "скидк", "акци"],
+  usage: ["istifade", "isledecem", "isledirem", "nece isleyir", "nece isledilir", "aktivlesdir", "aktiv et", "aktivasiya", "how to use", "usage", "instruction", "how does it work", "как пользоват", "как использова", "как работает", "активир", "инструкц", "использован"],
+  rules: ["geri qayt", "qaytarma", "pulu qaytar", "refund", "zemanet", "garanti", "guarantee", "warranty", "возврат", "гаранти", "правила", "qaydalar", "sertler", "rules", "terms"],
   delivery: ["catdir", "nece vaxt", "ne vaxt", "nə vaxt", "hazir olur", "delivery", "how long", "доставк", "когда", "как быстро"]
 };
 
@@ -58,7 +60,11 @@ const TX = {
     contactHead: "Əlaqə:", hours: "İş saatları", wa: "WhatsApp",
     fallback: "Sualınızı tam başa düşə bilmədim, amma buradayam 🙂 Məhsullar, qiymətlər, sifariş və ya sayt haqqında soruşa bilərsiniz. Və ya sadəcə söhbət edə bilərik.",
     budgetHead: "Büdcənizə uyğun variantlar:", budgetNone: "Bu büdcəyə tam sığan variant yoxdur, amma ən sərfəli seçimlər bunlardır:", budgetAsk: "Hansı daha çox maraqlıdır? İstifadə məqsədinizi yazsanız, ən uyğununu seçməyə kömək edim 🙂",
-    faqFrom: "Cavab:"
+    faqFrom: "Cavab:",
+    usageHead: "istifadə qaydası", usageDefault: "Sifariş təsdiqləndikdən sonra operator məhsulun aktivləşdirilməsi və istifadəsi barədə WhatsApp-da sizə məlumat verir. Hesab və giriş məlumatlarınızı üçüncü şəxslərlə paylaşmayın.",
+    usageAsk: "Hansı məhsulun istifadə qaydasını bilmək istəyirsiniz? Adını yazın və ya seçin:", usageMore: "Tam mətn məhsul səhifəsində",
+    usageGeneral: "Hər məhsulun istifadə qaydası fərqlidir. Məhsulun adını yazsanız, ona aid qaydanı göstərərəm.",
+    deliveryTime: "Hazırlanma/çatdırılma vaxtı:", rulesHead: "Sifariş və xidmət qaydaları", rulesMore: "Tam mətn", rulesNone: "Qaydalar barədə ətraflı məlumat səhifəsindədir. Konkret sualınız varsa operator dəqiq cavab verəcək.", noteOp: "Dəqiq məlumat üçün operator kömək edəcək."
   },
   ru: {
     greet: "Здравствуйте! Добро пожаловать в DigiBaku 👋\nЯ автоматический помощник: отвечу про товары, цены и оформление заказа.",
@@ -80,7 +86,11 @@ const TX = {
     contactHead: "Контакты:", hours: "Время работы", wa: "WhatsApp",
     fallback: "Не совсем поняла вопрос, но я на связи 🙂 Спросите о товарах, ценах, заказе или о сайте. Или просто поговорим.",
     budgetHead: "Подходящие под ваш бюджет варианты:", budgetNone: "Точно под этот бюджет вариантов нет, но вот самые выгодные:", budgetAsk: "Что вам интереснее? Напишите, для чего нужен сервис, и я помогу выбрать 🙂",
-    faqFrom: "Ответ:"
+    faqFrom: "Ответ:",
+    usageHead: "правила использования", usageDefault: "После подтверждения заказа оператор сообщит в WhatsApp, как активировать и использовать товар. Не передавайте данные аккаунта третьим лицам.",
+    usageAsk: "Для какого товара нужны правила использования? Напишите название или выберите:", usageMore: "Полный текст на странице товара",
+    usageGeneral: "У каждого товара свои правила использования. Напишите название товара, и я покажу их.",
+    deliveryTime: "Срок подготовки/доставки:", rulesHead: "Правила заказа и обслуживания", rulesMore: "Полный текст", rulesNone: "Подробности о правилах есть на странице. По конкретному вопросу оператор ответит точно.", noteOp: "За точной информацией обратитесь к оператору."
   },
   en: {
     greet: "Hello! Welcome to DigiBaku 👋\nI'm an automatic assistant. I can answer questions about products, prices and ordering.",
@@ -102,7 +112,11 @@ const TX = {
     contactHead: "Contact:", hours: "Working hours", wa: "WhatsApp",
     fallback: "I didn't quite get that, but I'm here 🙂 Ask about products, prices, ordering or the site. Or we can just chat.",
     budgetHead: "Options that fit your budget:", budgetNone: "Nothing fits this budget exactly, but these are the best-value options:", budgetAsk: "Which one interests you more? Tell me what you need it for and I will help you pick 🙂",
-    faqFrom: "Answer:"
+    faqFrom: "Answer:",
+    usageHead: "usage rules", usageDefault: "After your order is confirmed, the operator tells you on WhatsApp how to activate and use the product. Do not share your account details with third parties.",
+    usageAsk: "Which product do you need the usage rules for? Type its name or pick one:", usageMore: "Full text on the product page",
+    usageGeneral: "Every product has its own usage rules. Type the product name and I will show them.",
+    deliveryTime: "Preparation/delivery time:", rulesHead: "Order and service rules", rulesMore: "Full text", rulesNone: "Details about the rules are on the page. For a specific question the operator will answer exactly.", noteOp: "The operator will help with exact details."
   }
 };
 
@@ -171,9 +185,29 @@ async function loadData(pool) {
     const s = await pool.query("select value from site_settings where key = 'general'");
     settings = (s.rows[0] && s.rows[0].value) || {};
   } catch (e) { settings = {}; }
+  // Admin paneldəki məhsul mətnləri (haqqında / istifadə qaydaları / necə sifariş) və qaydalar səhifəsi
+  let pageRules = {};
+  try {
+    const pc = (await pool.query("select product_key, about_az, about_ru, about_en, usage_az, usage_ru, usage_en, howto_az, howto_ru, howto_en from product_content")).rows;
+    const byKey = {};
+    pc.forEach(function (r) { byKey[r.product_key] = r; });
+    products.forEach(function (p) {
+      const r = byKey[p.product_key];
+      if (!r) return;
+      p.content = {
+        about: { az: r.about_az, ru: r.about_ru, en: r.about_en },
+        usage: { az: r.usage_az, ru: r.usage_ru, en: r.usage_en },
+        howto: { az: r.howto_az, ru: r.howto_ru, en: r.howto_en }
+      };
+    });
+  } catch (e) { /* cədvəl yoxdursa keçirik */ }
+  try {
+    const pr = await pool.query("select value from site_settings where key = 'page_rules'");
+    pageRules = (pr.rows[0] && pr.rows[0].value) || {};
+  } catch (e) { pageRules = {}; }
   // Daxili bilik bazası (api/_knowledge.js): admin FAQ-ı ilə eyni qaydada axtarılır
   KNOWLEDGE.forEach(function (k) { faqs.push({ question: k.q, answer: k.a, language: "az", product_key: null }); });
-  return { products: products, cats: cats, faqs: faqs, settings: settings };
+  return { products: products, cats: cats, faqs: faqs, settings: settings, pageRules: pageRules };
 }
 
 // Məhsul adına görə uyğunluq: nadir sözlər (az məhsulda keçən) daha çox bal qazanır
@@ -268,7 +302,52 @@ function budgetReply(budget, products, lang, t) {
   return out + "\n\n" + t.budgetAsk;
 }
 
-async function reply(pool, text, langIn) {
+// Admin mətnini seçilmiş dildə (yoxdursa AZ) götürür, "---" ayırıcısını boş sətirə çevirir
+function ctext(obj, lang) {
+  if (!obj) return "";
+  return String(obj[lang] || obj.az || "").replace(/\n?\s*-{3,}\s*\n?/g, "\n\n").trim();
+}
+function clipText(s, n) {
+  s = String(s || "");
+  if (s.length <= n) return s;
+  let c = s.slice(0, n);
+  const i = Math.max(c.lastIndexOf(". "), c.lastIndexOf("! "), c.lastIndexOf("? "), c.lastIndexOf("\n"));
+  if (i > n * 0.5) c = c.slice(0, i + 1);
+  return c.trim() + " …";
+}
+// Söhbət tarixindən son danışılan məhsul: əvvəl ziyarətçinin yazdığı ad, sonra botun göstərdiyi TƏK kart/keçid
+function contextProduct(hist, products) {
+  for (let i = (hist || []).length - 1; i >= 0; i--) {
+    const m = hist[i];
+    if (m.sender === "visitor") {
+      const f = matchProducts(norm(m.body), products);
+      if (f.length === 1) return f[0];
+      if (f.length > 1) return null;
+    } else {
+      const slugs = [];
+      String(m.body || "").replace(/(?:\{\{p\||product\.html\?slug=)([A-Za-z0-9%_\-]+)/g, function (x, sl) {
+        let d = sl; try { d = decodeURIComponent(sl); } catch (e) {}
+        if (slugs.indexOf(d) < 0) slugs.push(d);
+        return x;
+      });
+      if (slugs.length === 1) {
+        const p = products.filter(function (q) { return q.slug === slugs[0]; })[0];
+        if (p) return p;
+      }
+      if (slugs.length > 1) return null;
+    }
+  }
+  return null;
+}
+function usageReply(p, lang, t, waLine) {
+  const u = ctext(p.content && p.content.usage, lang);
+  const lines = ["**" + clean(pname(p, lang)) + "** · " + t.usageHead, u ? clipText(u, 1100) : t.usageDefault];
+  lines.push(mdLink(u && u.length > 1100 ? t.usageMore : t.details, link(p) + "&tab=usage"));
+  if (!u && waLine) lines.push(waLine);
+  return lines.join("\n\n");
+}
+
+async function reply(pool, text, langIn, hist) {
   const lang = TX[langIn] ? langIn : "az";
   const t = TX[lang];
   const n = norm(text);
@@ -290,6 +369,8 @@ async function reply(pool, text, langIn) {
 
   // 3) Konkret məhsul
   const found = matchProducts(n, products);
+  const wantsUsage = has(n, KW.usage);
+  if (found.length === 1 && wantsUsage) return usageReply(found[0], lang, t, waLine);
   if (found.length === 1) {
     const p = found[0];
     const f = matchFaq(n, data.faqs, lang, p.product_key);
@@ -299,6 +380,12 @@ async function reply(pool, text, langIn) {
   }
   if (found.length > 1) return productList(found, lang, t, t.several);
 
+  // 3-usage) "İstifadə qaydası necədir?" kimi mesaj: məhsulu söhbət kontekstindən tapırıq, tapılmasa soruşuruq
+  if (wantsUsage && !found.length) {
+    const cp = contextProduct(hist, products);
+    if (cp) return usageReply(cp, lang, t, waLine);
+    return t.usageGeneral + "\n\n" + productList(products.slice(0, 5), lang, t, t.usageAsk);
+  }
   // 3a) Büdcə yazıbsa: ona uyğun məhsullar
   const budget = parseBudget(text);
   if (budget && products.length) return budgetReply(budget, products, lang, t);
@@ -308,14 +395,29 @@ async function reply(pool, text, langIn) {
   if (words.length <= 6 && has(n, KW.about)) return t.about + (waLine ? "\n" + waLine : "");
   if (has(n, KW.help)) return t.help;
 
+  // 3c) Həm ödəniş, həm çatdırılma soruşulubsa ikisini birlikdə cavablayırıq
+  if (has(n, KW.pay) && has(n, KW.delivery)) {
+    const dt0 = data.settings["delivery_time_" + lang] || data.settings.delivery_time_az;
+    return t.pay + "\n\n" + t.delivery + (dt0 ? "\n\n" + t.deliveryTime + " " + dt0 : "");
+  }
+
   // 4) FAQ
   const faq = matchFaq(n, data.faqs.filter(function (f) { return !f.product_key; }), lang, null);
   if (faq) return faq.answer;
 
   // 5) Ümumi niyyətlər
   if (has(n, KW.order)) return t.order;
-  if (has(n, KW.pay)) return t.pay;
-  if (has(n, KW.delivery)) return t.delivery;
+  if (has(n, KW.rules)) {
+    const rb = ctext({ az: data.pageRules.body_az, ru: data.pageRules.body_ru, en: data.pageRules.body_en }, lang);
+    return (rb ? "**" + t.rulesHead + "**\n\n" + clipText(rb, 900) : t.rulesNone) + "\n\n" + mdLink(t.rulesMore, "rules.html") + (waLine ? "\n" + waLine : "");
+  }
+  const askPay = has(n, KW.pay), askDel = has(n, KW.delivery);
+  if (askDel) {
+    const dt = data.settings["delivery_time_" + lang] || data.settings.delivery_time_az;
+    const delText = t.delivery + (dt ? "\n\n" + t.deliveryTime + " " + dt : "");
+    return askPay ? t.pay + "\n\n" + delText : delText;
+  }
+  if (askPay) return t.pay;
   if (has(n, KW.contact)) {
     const lines = [t.contactHead];
     const h = data.settings["hours_" + lang] || data.settings.hours_az;

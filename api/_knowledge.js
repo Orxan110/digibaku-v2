@@ -6,6 +6,18 @@
 
 const KNOWLEDGE = [
   {
+    q: "Hesab və ya giriş məlumatlarımı başqası ilə paylaşa bilərəm?",
+    a: "Xeyr, hesab və giriş məlumatlarınızı üçüncü şəxslərlə paylaşmayın."
+  },
+  {
+    q: "İstifadə zamanı problem və ya çətinlik yaransa nə etməliyəm?",
+    a: "Operatora WhatsApp-da yazın və problemi qısaca izah edin. Sifariş nömrənizi qeyd etsəniz, operator daha tez kömək edər."
+  },
+  {
+    q: "Məhsulun funksiyaları və keyfiyyəti hər yerdə eynidirmi?",
+    a: "Funksiyalar, keyfiyyət və əlçatanlıq region və abunə şərtlərinə görə dəyişə bilər. Dəqiq məlumat üçün məhsul səhifəsinə baxın və ya operatordan soruşun."
+  },
+  {
     q: "Məhsulu necə alım? Sifarişi necə verim?",
     a: "Saytda məhsulu seçin, müddəti təyin edin, ad və WhatsApp nömrənizi yazıb sifariş edin. Operator sifarişi təsdiqləyir və sizinlə WhatsApp-da əlaqə saxlayır."
   },
@@ -15,7 +27,7 @@ const KNOWLEDGE = [
   },
   {
     q: "Məhsulun istifadə qaydası necədir? Mən bunu necə işlədəcəyəm?",
-    a: "Hər məhsulun istifadə qaydası fərqlidir. Əsas məlumat məhsul səhifəsindəki təsvirdə və xüsusiyyətlərdə yazılıb. Sifarişdən sonra operator sizə lazım olan addımları WhatsApp-da izah edir. Çatda məhsulun adını yazsanız, bildiyim məlumatı qısaca deyərəm."
+    a: "Hər məhsulun istifadə qaydası fərqlidir. Məhsul səhifəsindəki “İstifadə qaydaları” bölməsində yazılıb. Çatda məhsulun adını yazsanız, həmin qaydanı burada göstərərəm. Sifarişdən sonra operator da aktivləşdirmə addımlarını WhatsApp-da izah edir."
   },
   {
     q: "Ödəniş necə olur?",
@@ -53,7 +65,7 @@ function knowledgeBlock() {
     "DAXİLİ ÜMUMİ SUALLAR (sayt FAQ-ında olmayan suallarda bunlardan öz sözlərinlə istifadə et; burada və sayt məlumatında olmayan şərti, zəmanəti, müddəti və qaydanı UYDURMA, bilmədikdə operatora yönləndir):",
     KNOWLEDGE.map(function (k) { return "- S: " + k.q + " C: " + k.a; }).join("\n"),
     "",
-    "YENİ MÜŞTƏRİ SUALLARI: müştəri “necə alım”, “necə istifadə edim”, “sifarişdən sonra nə olur” soruşanda addım-addım, sadə dildə (3–4 qısa cümlə) izah et. Konkret məhsulu bildiribsə, onun təsvir və xüsusiyyətlərindən bildiyini de, bilmədiyin hissəni operatora yönləndir. Sonda “Hansı məhsula baxırsan?” kimi sual ver ki, söhbət davam etsin."
+    "YENİ MÜŞTƏRİ SUALLARI: müştəri “necə alım”, “necə istifadə edim”, “sifarişdən sonra nə olur” soruşanda addım-addım, sadə dildə (3–4 qısa cümlə) izah et. Konkret məhsulu bildiribsə, onun istifadə qaydaları, təsvir və xüsusiyyətlərindən bildiyini de, bilmədiyin hissəni operatora yönləndir. Sonda “Hansı məhsula baxırsan?” kimi sual ver ki, söhbət davam etsin."
   ].join("\n");
 }
 
