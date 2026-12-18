@@ -12,24 +12,24 @@
       ph: "Mesajınızı yazın...", send: "Göndər", bot: "DigiBaku · avto cavab", op: "DigiBaku · operator",
       err: "Mesaj göndərilmədi. Bir az sonra yenidən cəhd edin.", today: "Bu gün", yest: "Dünən",
       newChat: "Yeni söhbət", confirmNew: "Yeni söhbət başladılsın? Əvvəlki yazışma bu cihazdan silinəcək.",
-      q: ["Salam, necəsən?", "Saytınız haqqında", "Məhsullar", "Qiymətlər", "Necə sifariş edim?", "Operator"],
-      qs: ["Salam, necəsən?", "Saytınız haqqında danışın", "Hansı məhsullar var?", "Qiymətlər nə qədərdir?", "Necə sifariş edim?", "Operator ilə danışmaq istəyirəm"] },
+      q: ["Məhsullar", "Qiymətlər", "İstifadə qaydası", "Necə sifariş edim?", "Ödəniş və çatdırılma", "Operator"],
+      qs: ["Hansı məhsullar var?", "Qiymətlər nə qədərdir?", "Məhsulların istifadə qaydası necədir?", "Necə sifariş edim?", "Ödəniş və çatdırılma necə olur?", "Operator ilə danışmaq istəyirəm"] },
     ru: { hello: "Здравствуйте! 👋 Я помощник DigiBaku. Спросите о товарах, ценах, заказе или о сайте. Напишите вопрос или выберите кнопку ниже.",
       sub: "Авто-помощник", name: "Ваше имя (необязательно)",
       rateQ: "Оцените наш сервис", up: "👍 Хорошо", down: "👎 Плохо", thanks: "Спасибо! 🙏",
       ph: "Напишите сообщение...", send: "Отправить", bot: "DigiBaku · авто-ответ", op: "DigiBaku · оператор",
       err: "Сообщение не отправлено. Попробуйте позже.", today: "Сегодня", yest: "Вчера",
       newChat: "Новый чат", confirmNew: "Начать новый чат? Прежняя переписка будет удалена с этого устройства.",
-      q: ["Привет, как дела?", "О сайте", "Товары", "Цены", "Как заказать?", "Оператор"],
-      qs: ["Здравствуйте, как дела?", "Расскажите о сайте", "Какие есть товары?", "Сколько стоят товары?", "Как заказать?", "Хочу поговорить с оператором"] },
+      q: ["Товары", "Цены", "Как пользоваться?", "Как заказать?", "Оплата и доставка", "Оператор"],
+      qs: ["Какие есть товары?", "Сколько стоят товары?", "Как пользоваться товарами?", "Как заказать?", "Как проходит оплата и доставка?", "Хочу поговорить с оператором"] },
     en: { hello: "Hello! 👋 I'm the DigiBaku chat assistant. Ask about products, prices, ordering or the site. Write your question or pick a button below.",
       sub: "Auto assistant", name: "Your name (optional)",
       rateQ: "Rate our support", up: "👍 Good", down: "👎 Bad", thanks: "Thank you! 🙏",
       ph: "Type your message...", send: "Send", bot: "DigiBaku · auto reply", op: "DigiBaku · operator",
       err: "Message could not be sent. Please try again later.", today: "Today", yest: "Yesterday",
       newChat: "New chat", confirmNew: "Start a new chat? The previous conversation will be removed from this device.",
-      q: ["Hi, how are you?", "About the site", "Products", "Prices", "How to order?", "Operator"],
-      qs: ["Hi, how are you?", "Tell me about the site", "What products do you have?", "How much do products cost?", "How to order?", "I want to talk to an operator"] }
+      q: ["Products", "Prices", "How to use", "How to order?", "Payment & delivery", "Operator"],
+      qs: ["What products do you have?", "How much do products cost?", "How do I use the products?", "How to order?", "How do payment and delivery work?", "I want to talk to an operator"] }
   };
   var t = TX[lang] || TX.az;
 

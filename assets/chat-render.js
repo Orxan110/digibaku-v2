@@ -23,7 +23,7 @@
     });
   }
 
-  var INTERNAL = /^(?:product\.html\?slug=[A-Za-z0-9%_\-]+|products\.html(?:\?[A-Za-z0-9=&%_\-]*)?|(?:chat|cart|faq|contact|rules|about|orders|profile|index)\.html)$/;
+  var INTERNAL = /^(?:product\.html\?slug=[A-Za-z0-9%_\-]+(?:&tab=(?:about|usage|howto|reviews))?|products\.html(?:\?[A-Za-z0-9=&%_\-]*)?|(?:chat|cart|faq|contact|rules|about|orders|profile|index)\.html)$/;
   var WA = /^https:\/\/wa\.me\/\d{6,15}(?:\?text=[A-Za-z0-9%._~\-]*)?$/;
   function okUrl(u) { return INTERNAL.test(u) || WA.test(u); }
 
