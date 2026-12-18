@@ -169,6 +169,9 @@
     }
   ],
   "functions": {
+    "api/chat.js": {
+      "maxDuration": 30
+    },
     "api/settings.js": {
       "includeFiles": "{api/_product.tpl.html,index.html,products.html}"
     }
